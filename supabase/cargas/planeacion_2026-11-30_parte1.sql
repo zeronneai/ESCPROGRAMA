@@ -14,6 +14,8 @@
 -- =============================================================================
 begin;
 
+-- CHENGLI divide la PO: puede llegar por partes.
+update public.plan_proveedores set recibe_parcial=true where nombre='CHENGLI';
 -- Nombres de proveedor en mayusculas (si ya estaban cargados con el nombre de la hoja).
 update public.plan_proveedores set nombre='TOPGLOVE (GD CARE)' where nombre='topglove(GD Care)' and not exists (select 1 from public.plan_proveedores where nombre='TOPGLOVE (GD CARE)');
 update public.plan_proveedores set nombre='CHENGLI' where nombre='chengli 1año' and not exists (select 1 from public.plan_proveedores where nombre='CHENGLI');
@@ -27,7 +29,7 @@ update public.plan_proveedores set nombre='MSC' where nombre='msc' and not exist
 update public.plan_proveedores set nombre='AMBIDERM' where nombre='ambiderm' and not exists (select 1 from public.plan_proveedores where nombre='AMBIDERM');
 insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias, recibe_parcial, tope_usd, contenedor_cbm, orden, razon_social, contacto, enviar_a) values ('TSINGAO','JGH','china',120,false,null,68.0,1,null,null,'Port of Export in China') on conflict (nombre) do update set orden=excluded.orden, razon_social=coalesce(public.plan_proveedores.razon_social, excluded.razon_social), contacto=coalesce(public.plan_proveedores.contacto, excluded.contacto), enviar_a=coalesce(public.plan_proveedores.enviar_a, excluded.enviar_a);
 insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias, recibe_parcial, tope_usd, contenedor_cbm, orden, razon_social, contacto, enviar_a) values ('TOPGLOVE (GD CARE)','TGU','usa',30,true,30000.0,null,2,null,null,null) on conflict (nombre) do update set orden=excluded.orden, razon_social=coalesce(public.plan_proveedores.razon_social, excluded.razon_social), contacto=coalesce(public.plan_proveedores.contacto, excluded.contacto), enviar_a=coalesce(public.plan_proveedores.enviar_a, excluded.enviar_a);
-insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias, recibe_parcial, tope_usd, contenedor_cbm, orden, razon_social, contacto, enviar_a) values ('CHENGLI','GLI','china',120,false,null,68.0,3,null,null,'Port of Export in China') on conflict (nombre) do update set orden=excluded.orden, razon_social=coalesce(public.plan_proveedores.razon_social, excluded.razon_social), contacto=coalesce(public.plan_proveedores.contacto, excluded.contacto), enviar_a=coalesce(public.plan_proveedores.enviar_a, excluded.enviar_a);
+insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias, recibe_parcial, tope_usd, contenedor_cbm, orden, razon_social, contacto, enviar_a) values ('CHENGLI','GLI','china',120,true,null,68.0,3,null,null,'Port of Export in China') on conflict (nombre) do update set orden=excluded.orden, razon_social=coalesce(public.plan_proveedores.razon_social, excluded.razon_social), contacto=coalesce(public.plan_proveedores.contacto, excluded.contacto), enviar_a=coalesce(public.plan_proveedores.enviar_a, excluded.enviar_a);
 insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias, recibe_parcial, tope_usd, contenedor_cbm, orden, razon_social, contacto, enviar_a) values ('RUNKUN','RUN','china',120,false,null,68.0,4,null,null,'Port of Export in China') on conflict (nombre) do update set orden=excluded.orden, razon_social=coalesce(public.plan_proveedores.razon_social, excluded.razon_social), contacto=coalesce(public.plan_proveedores.contacto, excluded.contacto), enviar_a=coalesce(public.plan_proveedores.enviar_a, excluded.enviar_a);
 insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias, recibe_parcial, tope_usd, contenedor_cbm, orden, razon_social, contacto, enviar_a) values ('MINGERKANG','HMB','china',120,false,null,68.0,5,null,null,'Port of Export in China') on conflict (nombre) do update set orden=excluded.orden, razon_social=coalesce(public.plan_proveedores.razon_social, excluded.razon_social), contacto=coalesce(public.plan_proveedores.contacto, excluded.contacto), enviar_a=coalesce(public.plan_proveedores.enviar_a, excluded.enviar_a);
 insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias, recibe_parcial, tope_usd, contenedor_cbm, orden, razon_social, contacto, enviar_a) values ('RIZHAO-JL','RIZ','china',120,false,null,68.0,6,'RIZHAO ESHINE TRADING CO.,LTD','Terry','Port of Export in China') on conflict (nombre) do update set orden=excluded.orden, razon_social=coalesce(public.plan_proveedores.razon_social, excluded.razon_social), contacto=coalesce(public.plan_proveedores.contacto, excluded.contacto), enviar_a=coalesce(public.plan_proveedores.enviar_a, excluded.enviar_a);
@@ -6658,12 +6660,12 @@ insert into public.plan_oc_lineas (oc_id, clave, cantidad, recibido, recibido_fe
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDBP-M',50.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDBP-S',100.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDBP-XL',50.0,0.0,null,3.15),
-((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-2XL',200.0,0.0,null,3.15),
-((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-3XL',100.0,0.0,null,3.15),
+((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-2XL',200.0,200.0,'2026-08-08',3.15),
+((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-3XL',100.0,100.0,'2026-08-26',3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-4XL',100.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-5XL',50.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-L',700.0,0.0,null,3.15),
-((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-M',500.0,0.0,null,3.15),
+((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-M',500.0,500.0,'2026-08-26',3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-S',700.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDLB-XL',300.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDDB-2XL',50.0,0.0,null,3.15),
@@ -6678,7 +6680,7 @@ insert into public.plan_oc_lineas (oc_id, clave, cantidad, recibido, recibido_fe
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDW-M',50.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDW-S',50.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDW-XL',50.0,0.0,null,3.15),
-((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDG-L',50.0,0.0,null,3.15),
+((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDG-L',50.0,50.0,'2026-09-22',3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDG-M',100.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-SBESDG-S',50.0,0.0,null,3.15),
 ((select id from public.plan_ocs where folio='26GLI0624'),'ESC-GTPPU-L',120.0,0.0,null,0.26),
@@ -6719,7 +6721,7 @@ insert into public.plan_oc_lineas (oc_id, clave, cantidad, recibido, recibido_fe
 ((select id from public.plan_ocs where folio='26LEB0721'),'MSR-65P',2000.0,0.0,null,11.8),
 ((select id from public.plan_ocs where folio='26LEB0721'),'ESC-TMIRF-E10CH',1000.0,0.0,null,0.75);
 
-insert into public.plan_ocs (folio, proveedor_id, fecha, estado, llegada_estimada, recibida_fecha, origen, created_by, notas) values ('26GLI0806',(select id from public.plan_proveedores where nombre='CHENGLI'),'2026-08-06','recibida','2026-12-04','2026-11-13','excel',null,'Del Excel PRODUCTOS 2026 (30/11/2026). Entro en Microsip (kardex).') on conflict (folio) do update set estado=case when public.plan_ocs.estado in ('proforma','embarcada') and excluded.estado<>'recibida' then public.plan_ocs.estado else excluded.estado end, recibida_fecha=excluded.recibida_fecha, notas=excluded.notas;
+insert into public.plan_ocs (folio, proveedor_id, fecha, estado, llegada_estimada, recibida_fecha, origen, created_by, notas) values ('26GLI0806',(select id from public.plan_proveedores where nombre='CHENGLI'),'2026-08-06','enviada','2026-12-04',null,'excel',null,'Del Excel PRODUCTOS 2026 (30/11/2026)') on conflict (folio) do update set estado=case when public.plan_ocs.estado in ('proforma','embarcada') and excluded.estado<>'recibida' then public.plan_ocs.estado else excluded.estado end, recibida_fecha=excluded.recibida_fecha, notas=excluded.notas;
 delete from public.plan_oc_lineas where oc_id=(select id from public.plan_ocs where folio='26GLI0806');
 insert into public.plan_oc_lineas (oc_id, clave, cantidad, recibido, recibido_fecha, precio) values
 ((select id from public.plan_ocs where folio='26GLI0806'),'ESC-SBESDY-L',10.0,10.0,'2026-11-13',3.15),
@@ -6737,9 +6739,9 @@ insert into public.plan_oc_lineas (oc_id, clave, cantidad, recibido, recibido_fe
 ((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GTPPU-M',50.0,50.0,'2026-11-13',0.26),
 ((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GTPPU-XS',50.0,50.0,'2026-11-13',0.26),
 ((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GF2008-M',150.0,150.0,'2026-11-13',0.18),
-((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GHPEU5-L',100.0,100.0,'2026-11-13',1.18),
-((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GHPUE5-M',80.0,80.0,'2026-11-13',1.18),
-((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GHPEU5-S',50.0,50.0,'2026-11-13',1.18),
+((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GHPEU5-L',100.0,0.0,null,1.18),
+((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GHPUE5-M',80.0,0.0,null,1.18),
+((select id from public.plan_ocs where folio='26GLI0806'),'ESC-GHPEU5-S',50.0,0.0,null,1.18),
 ((select id from public.plan_ocs where folio='26GLI0806'),'ESC-WRSMT-53010',3500.0,3500.0,'2026-09-22',1.56),
 ((select id from public.plan_ocs where folio='26GLI0806'),'ESC-WMP1100WM-99',100.0,100.0,'2026-11-13',6.49);
 
@@ -6753,7 +6755,7 @@ insert into public.plan_oc_lineas (oc_id, clave, cantidad, recibido, recibido_fe
 insert into public.plan_ocs (folio, proveedor_id, fecha, estado, llegada_estimada, recibida_fecha, origen, created_by, notas) values ('26GLI0828',(select id from public.plan_proveedores where nombre='CHENGLI'),'2026-08-28','enviada','2026-12-26',null,'excel',null,'Del Excel PRODUCTOS 2026 (30/11/2026)') on conflict (folio) do update set estado=case when public.plan_ocs.estado in ('proforma','embarcada') and excluded.estado<>'recibida' then public.plan_ocs.estado else excluded.estado end, recibida_fecha=excluded.recibida_fecha, notas=excluded.notas;
 delete from public.plan_oc_lineas where oc_id=(select id from public.plan_ocs where folio='26GLI0828');
 insert into public.plan_oc_lineas (oc_id, clave, cantidad, recibido, recibido_fecha, precio) values
-((select id from public.plan_ocs where folio='26GLI0828'),'ESC-T3M244-2050',1500.0,0.0,null,1.7),
+((select id from public.plan_ocs where folio='26GLI0828'),'ESC-T3M244-2050',1500.0,1500.0,'2026-11-13',1.7),
 ((select id from public.plan_ocs where folio='26GLI0828'),'ESC-GD7C2-L',300.0,0.0,null,5.71),
 ((select id from public.plan_ocs where folio='26GLI0828'),'ESC-SGBESDLB',2000.0,0.0,null,0.93),
 ((select id from public.plan_ocs where folio='26GLI0828'),'ESC-SGBESDP',200.0,0.0,null,0.93),
