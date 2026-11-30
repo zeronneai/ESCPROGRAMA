@@ -151,8 +151,15 @@ export function BuyerItemCard({
 
   const folio = q ? revisionFolio(item.folio!, q.version) : item.folio;
 
+  const gano = outcome?.resultado === "ganada";
   return (
-    <Card className="space-y-3">
+    <Card id={`item-${item.id}`} className={`scroll-mt-20 space-y-3 ${gano ? "border-2 border-green-500 ring-4 ring-green-100" : ""}`}>
+      {gano && (
+        <div className="-mx-4 -mt-4 mb-1 flex flex-wrap items-center justify-between gap-2 rounded-t-xl bg-green-600 px-4 py-2 text-white">
+          <span className="text-base font-extrabold tracking-wide">✓ GANADA{outcome?.cantidad_final ? ` · cantidad final ${Number(outcome.cantidad_final)}` : ""}</span>
+          <span className="text-xs font-medium text-green-50">El cliente aceptó este producto: revisa dónde conseguirlo y márcalo como comprado.</span>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-xs text-slate-500">{folio}</p>

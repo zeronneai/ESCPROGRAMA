@@ -280,18 +280,27 @@ function Badges({ r }: { r: HistRow }) {
     <div className="flex flex-wrap gap-1">
       <ItemStatusBadge estado={r.estado} />
       {disp && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-900">P{disp.precio_elegido} {money(disp.valor)}</span>}
-      {outcome && <span className={`rounded-full px-2 py-0.5 text-xs ${RESULT_TONE[outcome.resultado]}`}>{RESULT[outcome.resultado]}</span>}
+      {outcome && outcome.resultado === "ganada" ? (
+        <span className="rounded-full bg-green-600 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-white shadow-sm">✓ Ganada</span>
+      ) : outcome ? (
+        <span className={`rounded-full px-2 py-0.5 text-xs ${RESULT_TONE[outcome.resultado]}`}>{RESULT[outcome.resultado]}</span>
+      ) : null}
     </div>
   );
 }
+
+/** Liga directo al producto dentro de la cotizacion (baja hasta el y lo resalta). */
+const ligaItem = (r: HistRow) => `/comprador/solicitudes/${r.quote_requests.id}?item=${r.id}#item-${r.id}`;
+const esGanada = (r: HistRow) => summary(r).outcome?.resultado === "ganada";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" });
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
 
 function HistTableRow({ r }: { r: HistRow }) {
   const { cost, quote } = summary(r);
+  const gano = esGanada(r);
   return (
-    <tr className="align-top hover:bg-slate-50">
+    <tr className={`align-top ${gano ? "border-l-4 border-l-green-500 bg-green-50 hover:bg-green-100/70" : "hover:bg-slate-50"}`}>
       <td className="whitespace-nowrap px-4 py-3">
         {fmtDate(r.first_response_at)}
         <span className="block text-xs text-slate-500">
@@ -300,10 +309,10 @@ function HistTableRow({ r }: { r: HistRow }) {
         </span>
       </td>
       <td className="max-w-sm px-4 py-3">
-        <Link href={`/comprador/solicitudes/${r.quote_requests.id}`} className="font-medium text-brand-600 hover:underline">
+        <Link href={ligaItem(r)} className={`font-medium hover:underline ${gano ? "text-green-700" : "text-brand-600"}`}>
           {r.folio}
         </Link>
-        <p className="text-slate-900">{quote?.alt_nombre ?? r.producto}</p>
+        <Link href={ligaItem(r)} className={`block hover:underline ${gano ? "font-semibold text-green-900" : "text-slate-900"}`}>{quote?.alt_nombre ?? r.producto}</Link>
         {quote?.alt_nombre && <p className="text-xs text-amber-700">Alternativo de: {r.producto}</p>}
         {r.estado === "no_encontrada" && r.not_found_note && <p className="text-xs text-slate-500">Motivo: {r.not_found_note}</p>}
       </td>
@@ -332,7 +341,7 @@ function HistCard({ r }: { r: HistRow }) {
   const { cost, quote } = summary(r);
   return (
     <li>
-      <Link href={`/comprador/solicitudes/${r.quote_requests.id}`} className="block space-y-1.5 px-3 py-3 active:bg-slate-50">
+      <Link href={ligaItem(r)} className={`block space-y-1.5 px-3 py-3 ${esGanada(r) ? "border-l-4 border-green-500 bg-green-50 active:bg-green-100" : "active:bg-slate-50"}`}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-xs font-medium text-brand-600">{r.folio}</p>

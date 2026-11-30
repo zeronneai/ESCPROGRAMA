@@ -7,7 +7,7 @@ import { requireBuyer } from "@/lib/auth/guards";
 import { remainingWithPauses } from "@/lib/quotes/clock";
 import { requestRevision, revisionFolio } from "@/lib/quotes/revisions";
 import { getBusinessSettings, withMessageImageUrls, withSignedUrls } from "@/lib/quotes/server";
-import type { ItemRow } from "@/lib/quotes/types";
+import { latestOutcome, type ItemRow } from "@/lib/quotes/types";
 import { auditActionLabel, buildTimeline, emissionEvents } from "@/lib/stats/timeline";
 import { IssuesList, toIssueList } from "@/components/issues-list";
 import { businessHoursBetween } from "@/lib/time/business-hours";
@@ -101,6 +101,19 @@ export default async function CompradorSolicitud({ params }: { params: Promise<{
         </p>
       )}
       {req.notas && <p className="text-sm text-slate-600">Notas: {req.notas}</p>}
+      {(() => {
+        // Que se note de un vistazo que productos se ganaron (en cotizaciones de varios productos).
+        const ganadas = rows.filter((r) => latestOutcome(r)?.resultado === "ganada");
+        if (!ganadas.length) return null;
+        return (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-green-500 bg-green-50 px-4 py-3">
+            <span className="text-base font-extrabold text-green-800">✓ {ganadas.length === rows.length ? (rows.length === 1 ? "Ganada" : "Se ganaron todos los productos") : `Se ganaron ${ganadas.length} de ${rows.length} productos`}</span>
+            {rows.length > 1 && ganadas.map((g) => (
+              <a key={g.id} href={`#item-${g.id}`} className="rounded-full bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700">{g.folio} · {g.producto.slice(0, 40)}</a>
+            ))}
+          </div>
+        );
+      })()}
       {rows.map((item) => (
         <BuyerItemCard
           key={item.id}
