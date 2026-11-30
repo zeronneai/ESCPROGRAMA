@@ -135,8 +135,8 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                     <span className={`rounded-full px-2 py-0.5 font-semibold ${mio ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700"}`}>{mio ? (m.tomado_por === uid ? "Tomado por ti" : "Identificado a tu nombre") : (m.tomado_para ? `Identificado a nombre de ${m.tomado_para}` : `Tomado por ${m.tomado_nombre ?? "otro vendedor"}`)}</span>
                     {m.tardio && <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800">Identificado tarde: comisión −10%, siguiente quincena</span>}
                     {m.facturas.map((f) => (
-                      <span key={f.id} className={`rounded-full px-2 py-0.5 ${f.pagada ? "bg-green-100 text-green-800" : !f.venta_id ? "bg-amber-100 text-amber-800" : "bg-orange-100 text-orange-800"}`}>
-                        {f.folio}: {f.pagada ? "pagada" : !f.venta_id ? "falta subir su PDF" : "falta la comisión"}
+                      <span key={f.id} className={`rounded-full px-2 py-0.5 ${f.pagada ? "bg-green-100 text-green-800" : !f.venta_id ? "bg-amber-100 text-amber-800" : f.parcial ? "bg-sky-100 text-sky-800" : "bg-orange-100 text-orange-800"}`}>
+                        {f.folio}: {f.pagada ? "pagada" : !f.venta_id ? "no está en la bitácora (se liga sola cuando se suba)" : f.parcial ? "abono parcial" : "sin marcar pagada"}
                         {f.venta_id && !f.pagada && (mio || modo !== "vendedor") && (
                           <>
                             {" · "}

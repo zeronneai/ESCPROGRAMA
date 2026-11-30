@@ -70,6 +70,8 @@ export interface FacturaBuscada {
   moneda: string | null;
   fecha: string | null;
   pagada: boolean;
+  /** % cobrado de la factura antes de este abono */
+  cobrado: number;
   lineas: { id: string; clave: string | null; descripcion: string; cantidad: number | null; importe: number | null; envio: number | null; comision_pct: number | null }[];
 }
 
@@ -90,12 +92,14 @@ export async function buscarFacturasAction(folios: string[]): Promise<Result<{ f
     .limit(3000);
   if (error) return { ok: false, error: friendlyError(error.message) };
   type V = { id: string; factura: string; fecha: string; monto: string | null; moneda: string; porcentaje_cobrado: string; customers: { nombre: string } | null };
+  // El folio se compara sin espacios ni guiones (FP 5736 = FP-5736 = FP5736).
+  const norm = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const porFolio = new Map<string, V>();
   for (const v of (data ?? []) as unknown as V[]) {
-    const k = v.factura.trim().toUpperCase();
+    const k = norm(v.factura);
     if (!porFolio.has(k)) porFolio.set(k, v);
   }
-  const ids = lista.map((f) => porFolio.get(f)?.id).filter(Boolean) as string[];
+  const ids = lista.map((f) => porFolio.get(norm(f))?.id).filter(Boolean) as string[];
   const lineas = new Map<string, FacturaBuscada["lineas"]>();
   if (ids.length) {
     const traer = (cols: string) => supabase.from("venta_lineas").select(cols).in("venta_id", ids).order("created_at");
@@ -111,16 +115,16 @@ export async function buscarFacturasAction(folios: string[]): Promise<Result<{ f
   return {
     ok: true,
     facturas: lista.map((folio) => {
-      const v = porFolio.get(folio);
+      const v = porFolio.get(norm(folio));
       return v
-        ? { folio, venta_id: v.id, cliente: v.customers?.nombre ?? null, monto: v.monto == null ? null : Number(v.monto), moneda: v.moneda, fecha: v.fecha.slice(0, 10), pagada: Number(v.porcentaje_cobrado) >= 100, lineas: lineas.get(v.id) ?? [] }
-        : { folio, venta_id: null, cliente: null, monto: null, moneda: null, fecha: null, pagada: false, lineas: [] };
+        ? { folio, venta_id: v.id, cliente: v.customers?.nombre ?? null, monto: v.monto == null ? null : Number(v.monto), moneda: v.moneda, fecha: v.fecha.slice(0, 10), pagada: Number(v.porcentaje_cobrado) >= 100, cobrado: Number(v.porcentaje_cobrado ?? 0), lineas: lineas.get(v.id) ?? [] }
+        : { folio, venta_id: null, cliente: null, monto: null, moneda: null, fecha: null, pagada: false, cobrado: 0, lineas: [] };
     }),
   };
 }
 
 /** El vendedor toma un abono con la(s) factura(s) que paga. */
-export async function tomarPagoAction(movId: string, folios: string[], aNombre?: { vendedor?: string | null; para?: string | null }): Promise<Result<{ resultado: { folio: string; estado: string; tardio?: boolean }[] }>> {
+export async function tomarPagoAction(movId: string, folios: string[], aNombre?: { vendedor?: string | null; para?: string | null }, parciales: string[] = []): Promise<Result<{ resultado: { folio: string; estado: string; tardio?: boolean }[] }>> {
   await requireUser();
   if (!z.string().uuid().safeParse(movId).success) return { ok: false, error: "Pago inválido" };
   if (aNombre?.vendedor && !z.string().uuid().safeParse(aNombre.vendedor).success) return { ok: false, error: "Vendedor inválido" };
@@ -128,8 +132,9 @@ export async function tomarPagoAction(movId: string, folios: string[], aNombre?:
   const args: Record<string, unknown> = { p_mov: movId, p_folios: folios.map((f) => f.trim()).filter(Boolean).slice(0, 30) };
   if (aNombre?.vendedor) args.p_vendedor = aNombre.vendedor;
   else if (aNombre?.para?.trim()) args.p_para = aNombre.para.trim().slice(0, 80);
+  if (parciales.length) args.p_parciales = parciales.map((f) => f.trim()).filter(Boolean).slice(0, 30);
   const { data, error } = await supabase.rpc("conciliacion_tomar", args);
-  if (error) return { ok: false, error: msg(error.message) };
+  if (error) return { ok: false, error: parciales.length && /p_parciales|function/i.test(error.message) ? "Falta correr la actualización 0105 en la base." : msg(error.message) };
   revalidar();
   return { ok: true, resultado: (data ?? []) as { folio: string; estado: string; tardio?: boolean }[] };
 }

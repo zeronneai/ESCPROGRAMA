@@ -46,6 +46,12 @@ export function conciliacionSuite() {
       const l = (await q(w.seller1, "insert into public.venta_lineas (venta_id, descripcion, cantidad) values ($1,'Guante',1) returning id", [v])).rows[0].id;
       // Sin comision no la deja tomar (la venta no se puede marcar pagada)
       expect(await failure(q(w.seller1, "select public.conciliacion_tomar($1, $2)", [m1, [folio]]))).toMatch(/COMISION_FALTA/);
+      // Como abono parcial si (sin comision): se liga y la factura no queda pagada; el folio con espacio o guion igual se reconoce
+      const tp = (await q(w.seller1, "select public.conciliacion_tomar($1, $2, null, null, $3) r", [m1, [folio.replace("-", " ")], [folio.replace("-", " ")]])).rows[0].r;
+      expect(tp[0].estado).toBe("parcial");
+      expect(Number((await q(w.seller1, "select porcentaje_cobrado::numeric p from public.ventas where id=$1", [v])).rows[0].p)).toBeLessThan(100);
+      expect((await q("postgres", "select parcial, venta_id from public.conciliacion_facturas where movimiento_id=$1", [m1])).rows[0]).toMatchObject({ parcial: true, venta_id: v });
+      await q(w.seller1, "select public.conciliacion_soltar($1)", [m1]);
       await q(w.seller1, "select public.venta_comisiones($1, $2::jsonb)", [v, JSON.stringify([{ id: l, importe: 1000, comision_pct: 3 }])]);
       const t1 = (await q(w.seller1, "select public.conciliacion_tomar($1, $2) r", [m1, [folio.toLowerCase()]])).rows[0].r;
       expect(t1).toEqual([{ folio, estado: "pagada", tardio: false }]);

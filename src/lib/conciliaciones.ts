@@ -7,6 +7,7 @@ export interface FacturaConc {
   vendedor_id: string;
   marco_pagada: boolean;
   pagada: boolean; // la venta ya esta pagada (por este abono o antes)
+  parcial?: boolean; // el abono se ligo como parcial (la factura sigue sin pagarse)
 }
 export interface MovConc {
   id: string;
@@ -58,14 +59,14 @@ export async function cargarMovimientos(supabase: SupabaseClient, opts: { concil
   const ids = data.filter((m) => m.tomado_por).map((m) => m.id as string);
   const facts = new Map<string, FacturaConc[]>();
   for (let i = 0; i < ids.length; i += 300) {
-    const { data: fs } = await supabase
-      .from("conciliacion_facturas")
-      .select("id, movimiento_id, folio, venta_id, vendedor_id, marco_pagada, ventas(porcentaje_cobrado)")
-      .in("movimiento_id", ids.slice(i, i + 300));
-    type F = { id: string; movimiento_id: string; folio: string; venta_id: string | null; vendedor_id: string; marco_pagada: boolean; ventas: { porcentaje_cobrado: string } | null };
+    const traer = (cols: string) => supabase.from("conciliacion_facturas").select(cols).in("movimiento_id", ids.slice(i, i + 300));
+    let r = await traer("id, movimiento_id, folio, venta_id, vendedor_id, marco_pagada, parcial, ventas(porcentaje_cobrado)");
+    if (r.error) r = await traer("id, movimiento_id, folio, venta_id, vendedor_id, marco_pagada, ventas(porcentaje_cobrado)");
+    const fs = r.data;
+    type F = { id: string; movimiento_id: string; folio: string; venta_id: string | null; vendedor_id: string; marco_pagada: boolean; parcial?: boolean; ventas: { porcentaje_cobrado: string } | null };
     for (const f of (fs ?? []) as unknown as F[]) {
       const l = facts.get(f.movimiento_id) ?? [];
-      l.push({ id: f.id, folio: f.folio, venta_id: f.venta_id, vendedor_id: f.vendedor_id, marco_pagada: f.marco_pagada, pagada: Number(f.ventas?.porcentaje_cobrado ?? 0) >= 100 });
+      l.push({ id: f.id, folio: f.folio, venta_id: f.venta_id, vendedor_id: f.vendedor_id, marco_pagada: f.marco_pagada, pagada: Number(f.ventas?.porcentaje_cobrado ?? 0) >= 100, parcial: !!f.parcial });
       facts.set(f.movimiento_id, l);
     }
   }
