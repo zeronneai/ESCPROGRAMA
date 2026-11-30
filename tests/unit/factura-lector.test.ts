@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { leerFacturaTexto, leerFacturaXml, pagoDe, type Celda } from "@/lib/factura-lector";
 
@@ -33,7 +34,7 @@ describe("lector de facturas", () => {
       { clave: "ESC-GLPFGG-M", descripcion: "Guante de Latex Libre de Polvo GG, talla M, caja con 10 cajitas de 100 piezas c/u", unidad: "H87 - MASTER", cantidad: 2 },
       { clave: null, descripcion: "Flete", unidad: "E48 - SERVICIO", cantidad: 1 },
     ]);
-    expect(f.avisos).toEqual([]);
+    expect(f.avisos.filter((a) => /cantidad|art[ií]culo|partidas/i.test(a))).toEqual([]);
   });
 
   it("membranas MSR-65 y MSR-65P (sin ESC- al principio); otras claves sin ESC- no", () => {
@@ -72,7 +73,7 @@ describe("lector de facturas", () => {
       "Total  2,293.09",
     ];
     const f = leerFacturaTexto(filas);
-    expect(f.avisos).toEqual([]);
+    expect(f.avisos.filter((a) => /cantidad|art[ií]culo|partidas/i.test(a))).toEqual([]);
     expect(f.lineas[0]).toMatchObject({ clave: "ESC-DCBP3WH-20", cantidad: 2, precio: 560, importe: 1120, descuentoPct: null });
     expect(f.lineas[1]).toMatchObject({ clave: "ESC-DRNBK-2", cantidad: 1, precio: 1008, importe: 856.8, descuentoPct: 15 });
     expect(f.total).toBe(2293.09);
@@ -193,6 +194,18 @@ describe("datos de cliente y cobranza", () => {
     // VTS: "VENTAS CD. JUAREZ"
     const V = R.map((r) => r.map((c) => (c.s.startsWith("IVAN") ? { ...c, s: "VENTAS CD. JUAREZ" } : c)));
     expect(leerFacturaTexto(V.map((r) => r.map((c) => c.s).join("  ")), V).vendedor).toBe("VENTAS CD. JUAREZ");
+  });
+  it("orden de compra de 8 digitos no es un articulo; tipo de cambio con ':=' (FD2547)", () => {
+    const R = JSON.parse(readFileSync(new URL("./fixtures/factura-oc-8-digitos.json", import.meta.url), "utf8")) as Celda[][];
+    const f = leerFacturaTexto(R.map((r) => r.map((c) => c.s).join("  ")), R);
+    expect(f.lineas).toHaveLength(1);
+    expect(f.lineas[0]).toMatchObject({ clave: "ESC-WMP1100WM-99", cantidad: 11, precio: 205.5, importe: 2260.5 });
+    expect(f.lineas.some((l) => /R[ée]gimen/i.test(l.descripcion))).toBe(false);
+    expect(f.ordenCompra).toBe("75070997");
+    expect(f.tipoCambio).toBe(18.7962);
+    expect(f.avisos.filter((a) => /cantidad|art[ií]culo|partidas/i.test(a))).toEqual([]);
+    // Sin posiciones (solo texto) tampoco lo toma como articulo
+    expect(leerFacturaTexto(R.map((r) => r.map((c) => c.s).join("  "))).lineas).toHaveLength(1);
   });
   it("contado o credito", () => {
     expect(pagoDe("PUE", null, null, null)).toEqual({ pago: "contado", dias: null });

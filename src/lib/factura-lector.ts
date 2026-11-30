@@ -48,7 +48,7 @@ export interface FacturaLeida {
 
 /** Tipo de cambio impreso en la factura: "Tipo de cambio: 18.2345", "T.C. 18.23", "TC: $18.2345". */
 export function tipoCambioDeTexto(texto: string): number | null {
-  const m = texto.match(/(?:Tipo\s+de\s+cambio|T\.?\s?C\.?)\s*(?:USD|D[OÓ]LAR(?:ES)?)?\s*[:=]?\s*\$?\s*(\d{1,2}[.,]\d{2,6})\b/i);
+  const m = texto.match(/(?:Tipo\s+de\s+cambio|T\.?\s?C\.?)\s*(?:USD|D[OÓ]LAR(?:ES)?)?\s*[:=]*\s*\$?\s*(\d{1,2}[.,]\d{2,6})\b/i);
   if (!m) return null;
   const v = Number(m[1].replace(",", "."));
   return v >= 5 && v <= 60 ? v : null;
@@ -165,6 +165,9 @@ export function leerFacturaTexto(renglones: string[], filas?: Celda[][]): Factur
 
   // Orden de compra (columna de la derecha, abajo de "Condiciones"): el valor va en uno de los renglones
   // siguientes, en la misma columna. pdf.js a veces parte la etiqueta ("Orden de" + "compra").
+  // Encabezado de la tabla de partidas: lo de arriba (cliente, orden de compra) no es un articulo,
+  // aunque sea un numero de 8 digitos como la clave SAT (ej. orden de compra 75070997).
+  const hi = lines.findIndex((l) => /Clave\s+SAT/i.test(l) && /(U\.?\s?med|Nombre|Unidades|Precio)/i.test(l));
   let ordenCompra: string | null = null;
   const OC_RE = /^[A-Z0-9][A-Z0-9\-/]{3,29}$/i;
   const oi = lines.findIndex((l) => /Orden\s+de\s+compra/i.test(l));
@@ -173,17 +176,19 @@ export function leerFacturaTexto(renglones: string[], filas?: Celda[][]): Factur
     if (mismo && /\d/.test(mismo)) ordenCompra = mismo;
     const xo = celdas[oi]?.find((k) => /^Orden\b/i.test(k.s))?.x;
     for (let i = oi + 1; i <= oi + 5 && !ordenCompra && i < lines.length; i++) {
-      if (/^\s*Clave SAT/i.test(lines[i]) || /^\d{8}\b/.test(lines[i].trim())) break;
+      if (/^\s*Clave SAT/i.test(lines[i]) || (hi >= 0 ? i >= hi : /^\d{8}\b/.test(lines[i].trim()) && (lines[i].trim().split(/\s{2,}/).length > 2))) break;
       const cands = xo !== undefined ? (celdas[i] ?? []).filter((k) => Math.abs(k.x - xo) < 90).map((k) => k.s.trim()) : [lines[i].trim().split(/\s{2,}/).pop()?.trim() ?? ""];
-      const c = cands.find((t) => OC_RE.test(t) && /\d/.test(t) && !/^\d{8}$/.test(t));
+      // En la columna de "Orden de compra" un numero de 8 digitos si es la orden de compra.
+      const c = cands.find((t) => OC_RE.test(t) && /\d/.test(t) && (xo !== undefined || !/^\d{8}$/.test(t)));
       if (c) ordenCompra = c;
     }
   }
 
   const lineas: LineaFactura[] = [];
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = hi >= 0 ? hi + 1 : 0; i < lines.length; i++) {
     const tokens = lines[i].trim().split(/\s{2,}/);
     if (!/^\d{8}$/.test(tokens[0] ?? "")) continue; // la partida empieza con la clave SAT (8 digitos)
+    if (hi < 0 && tokens.length < 3) continue; // un numero suelto (ej. una orden de compra) no es partida
     let fin = tokens.length;
     const nums: number[] = [];
     let pct: number | null = null;
