@@ -36,9 +36,22 @@ export interface DatosPlaneacion {
   proveedores: PlanProveedor[];
   articulos: (ArticuloPlan & { proveedor_id: string })[];
   ocs: OcResumen[];
+  /** Renglones de las OCs (para la tabla tipo Excel por proveedor). */
+  ocLineas: OcLinea[];
   ventasPortal: number; // renglones de venta del portal despues del corte
   /** Pedidos activos de vendedores que no son del kardex ("otro") o cuya clave ya no esta activa. */
   pedidosOtros: PedidoOtro[];
+}
+
+export interface OcLinea {
+  id: string;
+  oc_id: string;
+  clave: string;
+  cantidad: number;
+  cantidad_proforma: number | null;
+  recibido: number;
+  recibido_fecha: string | null;
+  precio: number | null;
 }
 
 export type PedidoOtro = PedidoPlan & { clave: string | null; descripcion: string; um: string | null };
@@ -119,11 +132,11 @@ export async function cargarPlaneacion(supabase: SupabaseClient, soloProveedor?:
     return q;
   });
   const ocIds = ocRows.map((o) => o.id);
-  type LinRow = { oc_id: string; clave: string; cantidad: string; cantidad_proforma: string | null; recibido: string; recibido_fecha: string | null; precio: string | null };
+  type LinRow = { id: string; oc_id: string; clave: string; cantidad: string; cantidad_proforma: string | null; recibido: string; recibido_fecha: string | null; precio: string | null };
   const lineas: LinRow[] = [];
   for (let i = 0; i < ocIds.length; i += 200) {
     const parte = ocIds.slice(i, i + 200);
-    lineas.push(...(await todas<LinRow>((a, b) => supabase.from("plan_oc_lineas").select("oc_id, clave, cantidad, cantidad_proforma, recibido, recibido_fecha, precio").in("oc_id", parte).range(a, b))));
+    lineas.push(...(await todas<LinRow>((a, b) => supabase.from("plan_oc_lineas").select("id, oc_id, clave, cantidad, cantidad_proforma, recibido, recibido_fecha, precio").in("oc_id", parte).range(a, b))));
   }
   const ocPor = new Map(ocRows.map((o) => [o.id, o]));
   const provPor = new Map(proveedores.map((p) => [p.id, p]));
@@ -243,5 +256,9 @@ export async function cargarPlaneacion(supabase: SupabaseClient, soloProveedor?:
     };
   });
 
-  return { corte, hoy, proveedores, articulos, ocs: [...resumen.values()], ventasPortal, pedidosOtros };
+  const ocLineas: OcLinea[] = lineas.map((l) => ({
+    id: l.id, oc_id: l.oc_id, clave: l.clave, cantidad: Number(l.cantidad), cantidad_proforma: num(l.cantidad_proforma),
+    recibido: Number(l.recibido), recibido_fecha: l.recibido_fecha, precio: num(l.precio),
+  }));
+  return { corte, hoy, proveedores, articulos, ocs: [...resumen.values()], ocLineas, ventasPortal, pedidosOtros };
 }

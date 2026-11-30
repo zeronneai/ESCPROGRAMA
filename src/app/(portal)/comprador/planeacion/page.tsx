@@ -2,8 +2,9 @@ import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { Planeador } from "@/components/planeacion/planeador";
 import { requireBuyer } from "@/lib/auth/guards";
-import { calcular, ESTADOS_OC, fechaCortaMx, fmtNum, PARAMETROS_BASE } from "@/lib/planeacion";
-import { cargarPlaneacion } from "@/lib/planeacion-server";
+import { calcular, ESTADOS_OC, fechaCortaMx, fmtNum, notaFaltante, PARAMETROS_BASE, type ArticuloPlan, type PlanProveedor } from "@/lib/planeacion";
+import { ProveedorSelect } from "@/components/planeacion/proveedor-select";
+import { cargarPlaneacion, type OcLinea, type OcResumen } from "@/lib/planeacion-server";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
       </div>
     );
   }
-  const { proveedores, articulos, ocs, corte, hoy, ventasPortal, pedidosOtros } = datos;
+  const { proveedores, articulos, ocs, ocLineas, corte, hoy, ventasPortal, pedidosOtros } = datos;
   const nPedidos = articulos.reduce((n, a) => n + (a.pedidos?.lista.length ?? 0), 0) + pedidosOtros.length;
   if (!proveedores.length) {
     return (
@@ -45,8 +46,14 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
       </div>
     );
   }
-  const prov = proveedores.find((p) => p.id === sp.p) ?? proveedores[0];
-  const resumen = new Map(proveedores.map((p) => [p.id, { rojo: 0, amarillo: 0, n: 0 }]));
+  const prov = proveedores.find((p) => p.id === sp.p) ?? null;
+  const resumen = new Map(proveedores.map((p) => [p.id, { rojo: 0, amarillo: 0, n: 0, falta: 0, abiertas: 0, proxima: null as string | null }]));
+  for (const o of ocs) {
+    const r = resumen.get(o.proveedor_id);
+    if (!r || o.estado === "recibida" || o.estado === "cancelada") continue;
+    r.abiertas += 1;
+    if (o.llegada_estimada && (!r.proxima || o.llegada_estimada < r.proxima)) r.proxima = o.llegada_estimada;
+  }
   for (const a of articulos) {
     const p = proveedores.find((x) => x.id === a.proveedor_id);
     const r = resumen.get(a.proveedor_id);
@@ -55,10 +62,8 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
     r.n += 1;
     if (c.semaforo === "rojo") r.rojo += 1;
     if (c.semaforo === "amarillo") r.amarillo += 1;
+    if (notaFaltante(c, a.um)) r.falta += 1;
   }
-  const mios = articulos.filter((a) => a.proveedor_id === prov.id);
-  const ocsProv = ocs.filter((o) => o.proveedor_id === prov.id && (sp.todas ? true : o.estado !== "recibida" && o.estado !== "cancelada"));
-  const cerradas = ocs.filter((o) => o.proveedor_id === prov.id && (o.estado === "recibida" || o.estado === "cancelada")).length;
 
   return (
     <div className="space-y-5">
@@ -84,35 +89,78 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
         </Link>
       </div>
 
-      <div className="space-y-2">
-        {(["usa", "china"] as const).map((origen) => (
-          <nav key={origen} className="flex flex-wrap items-center gap-2" aria-label={origen === "usa" ? "Proveedores americanos" : "Proveedores asiáticos"}>
-            <span className={`w-24 shrink-0 text-xs font-bold uppercase tracking-wide ${origen === "usa" ? "text-amber-700" : "text-red-700"}`}>{origen === "usa" ? "Americanos" : "Asiáticos"}</span>
-            {proveedores.filter((p) => p.origen === origen).map((p) => {
-              const r = resumen.get(p.id)!;
-              const act = p.id === prov.id;
-              const tono = origen === "usa"
-                ? act ? "border-amber-500 bg-amber-400 text-amber-950 shadow-sm" : "border-amber-200 bg-amber-50 text-amber-900 hover:border-amber-400"
-                : act ? "border-red-600 bg-red-600 text-white shadow-sm" : "border-red-200 bg-red-50 text-red-900 hover:border-red-400";
-              return (
-                <Link key={p.id} href={`/comprador/planeacion?p=${p.id}`} className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition ${tono}`}>
-                  {p.nombre.toUpperCase()}
-                  <span className="text-[11px] opacity-70">{r.n}</span>
-                  {r.rojo > 0 && <span className={`rounded-full px-1.5 text-[11px] font-semibold ${act ? "bg-white/30" : "bg-red-600 text-white"}`} title="Se acaban antes de que llegue un pedido">{r.rojo}</span>}
-                </Link>
-              );
-            })}
-          </nav>
-        ))}
+      {!prov ? (
+        <div className="space-y-6">
+          {(["china", "usa"] as const).map((origen) => {
+            const lista = proveedores.filter((p) => p.origen === origen);
+            if (!lista.length) return null;
+            const china = origen === "china";
+            return (
+              <section key={origen} className="space-y-2">
+                <h2 className={`flex items-center gap-2 text-sm font-bold uppercase tracking-wide ${china ? "text-red-700" : "text-amber-700"}`}>
+                  <span className={`h-3 w-3 rounded-sm ${china ? "bg-red-600" : "bg-amber-400"}`} />
+                  {china ? "Socios estratégicos asiáticos" : "Proveedores americanos"}
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {lista.map((p) => {
+                    const r = resumen.get(p.id)!;
+                    return (
+                      <Link key={p.id} href={`/comprador/planeacion?p=${p.id}`} className={`group rounded-xl border-2 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${china ? "border-red-200 hover:border-red-500" : "border-amber-200 hover:border-amber-400"}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-bold text-slate-900">{p.nombre.toUpperCase()}</p>
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${china ? "bg-red-600 text-white" : "bg-amber-400 text-amber-950"}`}>{p.entrega_dias} días</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500">{r.n} artículos · {r.abiertas} {r.abiertas === 1 ? "OC abierta" : "OCs abiertas"}{r.proxima ? ` · próxima llegada ${fechaCortaMx(r.proxima)}` : ""}</p>
+                        <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+                          {r.rojo > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800">{r.rojo} se acaban</span>}
+                          {r.amarillo > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{r.amarillo} toca pedir</span>}
+                          {r.falta > 0 && <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-700" title="Se dejaron de vender por falta de inventario">{r.falta} sin inventario</span>}
+                          {!r.rojo && !r.amarillo && <span className="rounded-full bg-green-100 px-2 py-0.5 font-semibold text-green-800">Todo bien</span>}
+                        </div>
+                        <p className="mt-3 text-sm font-semibold text-brand-700 group-hover:underline">Entrar →</p>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <ProveedorVista prov={prov} todos={proveedores} articulos={articulos} ocs={ocs} ocLineas={ocLineas} hoy={hoy} todas={!!sp.todas} />
+      )}
+    </div>
+  );
+}
+
+function ProveedorVista({ prov, todos, articulos, ocs, ocLineas, hoy, todas }: { prov: PlanProveedor; todos: PlanProveedor[]; articulos: (ArticuloPlan & { proveedor_id: string })[]; ocs: OcResumen[]; ocLineas: OcLinea[]; hoy: string; todas: boolean }) {
+  const china = prov.origen === "china";
+  const mios = articulos.filter((a) => a.proveedor_id === prov.id);
+  const ocsProv = ocs.filter((o) => o.proveedor_id === prov.id);
+  const ids = new Set(ocsProv.map((o) => o.id));
+  const lista = ocsProv.filter((o) => (todas ? true : o.estado !== "recibida" && o.estado !== "cancelada"));
+  const cerradas = ocsProv.length - ocsProv.filter((o) => o.estado !== "recibida" && o.estado !== "cancelada").length;
+  return (
+    <div className="space-y-4">
+      <div className={`flex flex-wrap items-center gap-3 rounded-xl border-l-8 bg-white p-4 shadow-sm ${china ? "border-red-600" : "border-amber-400"}`}>
+        <Link href="/comprador/planeacion" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">← Proveedores</Link>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-bold">{prov.nombre.toUpperCase()}</h2>
+          <p className="text-xs text-slate-500">{china ? "Socio estratégico asiático" : "Proveedor americano"} · entrega {prov.entrega_dias} días{prov.contenedor_cbm ? ` · contenedor ${fmtNum(prov.contenedor_cbm)} CBM` : ""}{prov.tope_usd ? ` · tope $${fmtNum(prov.tope_usd)} por OC` : ""}</p>
+        </div>
+        <label className="text-xs text-slate-500">
+          Cambiar a
+          <ProveedorSelect actual={prov.id} opciones={todos.map((p) => ({ id: p.id, nombre: p.nombre.toUpperCase(), origen: p.origen }))} />
+        </label>
       </div>
 
-      <Planeador key={prov.id} prov={prov} articulos={mios} hoy={hoy} />
+      <Planeador key={prov.id} prov={prov} articulos={mios} hoy={hoy} ocs={ocsProv} ocLineas={ocLineas.filter((l) => ids.has(l.oc_id))} />
 
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">OCs de {prov.nombre}</h2>
-          <Link className="text-sm text-brand-700 underline" href={`/comprador/planeacion?p=${prov.id}${sp.todas ? "" : "&todas=1"}`}>
-            {sp.todas ? "Ver solo las abiertas" : `Ver también recibidas y canceladas (${cerradas})`}
+          <h2 className="text-base font-semibold">Todas las OCs de {prov.nombre}</h2>
+          <Link className="text-sm text-brand-700 underline" href={`/comprador/planeacion?p=${prov.id}${todas ? "" : "&todas=1"}`}>
+            {todas ? "Ver solo las abiertas" : `Ver también recibidas y canceladas (${cerradas})`}
           </Link>
         </div>
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -124,7 +172,7 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
               </tr>
             </thead>
             <tbody>
-              {ocsProv.map((o) => {
+              {lista.map((o) => {
                 const tarde = o.estado !== "recibida" && o.estado !== "cancelada" && o.llegada_estimada && o.llegada_estimada < hoy;
                 return (
                   <tr key={o.id} className="border-t border-slate-100 hover:bg-brand-50/50">
@@ -141,7 +189,7 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
                   </tr>
                 );
               })}
-              {!ocsProv.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">No hay OCs en esta vista.</td></tr>}
+              {!lista.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">No hay OCs en esta vista.</td></tr>}
             </tbody>
           </table>
         </div>

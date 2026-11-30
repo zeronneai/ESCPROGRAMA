@@ -115,6 +115,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 98 | `0103_minutas_iso.sql` | **Minutas**: el coordinador ISO ve todas aunque no lo incluyan y también puede hacerlas. |
 | 99 | `0104_pantalla_metas_extra.sql` | **Pantalla de metas en vivo**: últimas ventas, prospectos cerrados y avance diario del equipo para la pantalla pública (sin montos ni clientes). |
 | 100 | `0105_conciliacion_abono_parcial.sql` | **Abonos parciales**: el vendedor identifica un abono que no paga toda la factura (se liga sin marcarla pagada ni pedir comisión); el folio se reconoce aunque venga con espacios o guiones. |
+| 101 | `0106_planeacion_kardex.sql` | **Kárdex en planeación de compras**: guarda los movimientos del kárdex de Microsip para verlos por artículo. Después corre `cargas/planeacion_compras_2026-11-30.sql` (corte al 30/11/2026, historial desde enero 2025 y las OCs del Excel). |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

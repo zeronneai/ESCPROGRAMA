@@ -93,8 +93,11 @@ export interface Parametros {
   traspasos: boolean;
   /** Sumar los pedidos recurrentes de los vendedores a la demanda. */
   pedidos?: boolean;
+  /** Meses de inventario de seguridad (ademas de lo que tarda en llegar). */
+  seguridad?: number;
 }
-export const PARAMETROS_BASE: Parametros = { ventana: 12, crecimiento: 0.16, traspasos: true, pedidos: true };
+export const PARAMETROS_BASE: Parametros = { ventana: 12, crecimiento: 0.16, traspasos: true, pedidos: true, seguridad: 2 };
+export const VENTANAS = [3, 6, 9, 12] as const;
 
 export type Semaforo = "rojo" | "amarillo" | "verde" | "gris";
 export const SEMAFORO: Record<Semaforo, string> = {
@@ -110,6 +113,13 @@ export interface Calculo {
   sinStock: number; // 0..1, dias en cero
   bajoStock: number; // 0..1, dias sin stock suficiente para un pedido normal (incluye los de cero)
   pocosDatos: boolean;
+  /** Unidades que se pudieron dejar de vender en la ventana por falta de inventario (aprox.). */
+  perdida: number;
+  /** Dias en cero dentro de la ventana. */
+  diasCero: number;
+  /** Salidas totales y meses que se tomaron. */
+  salidas: number;
+  meses: number;
   plan: number;
   transito: number;
   posicion: number;
@@ -165,7 +175,19 @@ export function ventaReal(historial: MesHist[], p: Parametros) {
   const real2 = conSuf && ds >= 20 ? (vs / ds) * DIAS_MES : 0;
   const real = Math.max(real1, real2);
   const diasBuenos = conSuf ? ds : dcs;
-  return { simple, real, sinStock: d ? 1 - dcs / d : 0, bajoStock: d ? 1 - diasBuenos / d : 0, pocosDatos };
+  // Si se hubiera tenido stock suficiente todos los dias se habria vendido "real" cada mes.
+  const perdida = Math.max(0, (real * d) / DIAS_MES - v);
+  return { simple, real, sinStock: d ? 1 - dcs / d : 0, bajoStock: d ? 1 - diasBuenos / d : 0, pocosDatos, perdida, diasCero: d - dcs, salidas: v, meses: ms.length };
+}
+
+/** Nota cuando el articulo estuvo sin inventario y se pudo dejar de vender. */
+export function notaFaltante(c: Calculo, um: string | null): string | null {
+  if (c.diasCero < 5 && c.bajoStock < 0.15) return null;
+  const u = um ? ` ${um.toLowerCase()}` : "";
+  if (c.perdida >= 1 && c.perdida >= c.salidas * 0.05)
+    return `Este producto se pudo dejar de vender por falta de inventario: unos ${fmtNum(c.perdida)}${u} en ${c.meses} meses (${c.diasCero ? `${c.diasCero} días en cero` : "días con muy poco inventario"}).`;
+  if (c.diasCero >= 5) return `Estuvo ${c.diasCero} días en cero en los últimos ${c.meses} meses: pudo dejar de venderse.`;
+  return null;
 }
 
 export function redondeaEmpaque(cantidad: number, empaque: number | null): number {
@@ -183,8 +205,12 @@ export function calcular(a: ArticuloPlan, prov: PlanProveedor, p: Parametros, ho
   const comprometido = (a.pegatron?.cantidad ?? 0) + (a.pedidos?.unica ?? 0);
   const posicion = a.existencia + transito - comprometido;
   const china = prov.origen === "china";
-  const reorden = china ? plan * prov.punto_meses : plan * (leadM + prov.base_meses);
-  const objetivo = china ? plan * prov.cobertura_meses : plan * (leadM + prov.objetivo_meses);
+  // Se pide cuando lo que hay + lo que viene no alcanza para lo que tarda en llegar + la seguridad;
+  // se pide hasta cubrir ademas el ciclo hasta el siguiente pedido.
+  const seg = p.seguridad ?? (china ? Math.max(0, prov.punto_meses - leadM) : prov.base_meses);
+  const ciclo = china ? Math.max(0, prov.cobertura_meses - prov.punto_meses) : Math.max(0, prov.objetivo_meses - prov.base_meses);
+  const reorden = plan * (leadM + seg);
+  const objetivo = reorden + plan * ciclo;
   // Un pedido especial que no alcanza con lo que hay se pide aunque el articulo no tenga venta.
   const necesita = plan > 0 && posicion < reorden ? objetivo - posicion : posicion < 0 ? -posicion : 0;
   const sugerido = redondeaEmpaque(necesita, a.empaque) + extra;
