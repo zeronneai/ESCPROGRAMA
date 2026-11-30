@@ -3,7 +3,7 @@
 -- PLANEACION DE COMPRAS: KARDEX POR ARTICULO
 --  * Guarda los movimientos del kardex de Microsip (ventas, compras, traspasos, ajustes...) para verlos
 --    en la planeacion al abrir cada articulo.
---  * Solo el comprador los ve. Se llenan con la carga cargas/planeacion_compras_2026-11-30.sql.
+--  * Solo el comprador los ve. Se llenan con la carga cargas/planeacion_2026-11-30_parte1.sql a parte5.sql (en orden).
 -- Como aplicarlo: pega este archivo COMPLETO en SQL Editor y presiona Run.
 -- =============================================================================
 begin;
