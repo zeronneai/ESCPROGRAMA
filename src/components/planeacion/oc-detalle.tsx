@@ -21,7 +21,7 @@ export interface LineaOc {
 }
 
 type Oc = { id: string; folio: string; fecha: string; estado: EstadoOc; llegada_estimada: string | null; recibida_fecha: string | null; notas: string | null; origen: string; proforma_nombre: string | null };
-type Prov = { id: string; nombre: string; origen: "china" | "usa"; recibe_parcial: boolean; entrega_dias: number; contenedor_cbm: number | null; tope_usd: number | null };
+type Prov = { id: string; nombre: string; origen: "china" | "usa" | "local"; recibe_parcial: boolean; entrega_dias: number; contenedor_cbm: number | null; tope_usd: number | null };
 
 const PASOS: EstadoOc[] = ["borrador", "enviada", "proforma", "embarcada", "recibida"];
 
@@ -95,7 +95,7 @@ export function OcDetalle({ oc, prov, lineas, catalogo, proformaUrl, hoy }: { oc
           <div>
             <h1 className="text-xl font-semibold tracking-tight">OC {oc.folio}</h1>
             <p className="text-sm text-slate-600">
-              {prov.nombre} · {prov.origen === "china" ? "China" : "Americano"} · {fechaCortaMx(oc.fecha)}
+              {prov.nombre} · {prov.origen === "china" ? "China" : prov.origen === "local" ? "Recurrente local" : "Americano"} · {fechaCortaMx(oc.fecha)}
               {oc.origen === "excel" && " · Tomada de tu Excel"}
             </p>
           </div>

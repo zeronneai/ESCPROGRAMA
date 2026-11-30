@@ -19,7 +19,7 @@ export default async function OcPlaneacionPage({ params }: { params: Promise<{ i
     .eq("id", id)
     .maybeSingle();
   if (!oc) notFound();
-  const prov = oc.plan_proveedores as unknown as { id: string; nombre: string; origen: "china" | "usa"; recibe_parcial: boolean; entrega_dias: number; contenedor_cbm: number | null; tope_usd: number | null };
+  const prov = oc.plan_proveedores as unknown as { id: string; nombre: string; origen: "china" | "usa" | "local"; recibe_parcial: boolean; entrega_dias: number; contenedor_cbm: number | null; tope_usd: number | null };
   const [{ data: ls }, { data: arts }] = await Promise.all([
     supabase.from("plan_oc_lineas").select("id, clave, cantidad, cantidad_proforma, recibido, recibido_fecha, precio").eq("oc_id", id).order("clave"),
     supabase.from("plan_articulos").select("clave, nombre, empaque, cbm_empaque, precio, codigo_proveedor").eq("proveedor_id", oc.proveedor_id).order("clave"),

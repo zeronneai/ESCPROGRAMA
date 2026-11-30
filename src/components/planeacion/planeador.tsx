@@ -222,10 +222,10 @@ export function Planeador({ prov, articulos, hoy, ocs = [], ocLineas = [] }: { p
               return (
                 <Fragment key={a.clave}>
                   <tr className={`border-t border-slate-100 ${ab ? "bg-brand-50/60" : "hover:bg-slate-50"}`}>
-                    <td className={`sticky left-0 z-10 max-w-[320px] cursor-pointer px-3 py-2 ${ab ? "bg-brand-50" : "bg-white"}`} onClick={() => setAbierto(ab ? null : a.clave)}>
-                      <div className="flex items-center gap-2">
+                    <td className={`sticky left-0 z-10 min-w-[300px] max-w-[420px] cursor-pointer px-3 py-2 ${ab ? "bg-brand-50" : "bg-white"}`} onClick={() => setAbierto(ab ? null : a.clave)}>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${PILL[c.semaforo]}`}>{SEMAFORO[c.semaforo]}</span>
-                        <span className="font-medium text-brand-800 underline decoration-dotted underline-offset-2">{a.clave}</span>
+                        <span className="whitespace-nowrap font-medium text-brand-800 underline decoration-dotted underline-offset-2">{a.clave}</span>
                       </div>
                       <p className="line-clamp-2 text-xs text-slate-500">{a.nombre}</p>
                       {nota && <p className="mt-0.5 text-[11px] font-semibold text-red-700">⚠ {nota}</p>}

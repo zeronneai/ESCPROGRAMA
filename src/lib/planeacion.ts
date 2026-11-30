@@ -13,7 +13,14 @@ import type { PedidoPlan } from "./pedidos";
 
 export const DIAS_MES = 30.4;
 
-export type Origen = "china" | "usa";
+export type Origen = "china" | "usa" | "local";
+/** Los 3 grupos de proveedores (como los colores de las pestañas del Excel). */
+export const GRUPOS: { origen: Origen; titulo: string; uno: string; color: string; borde: string; texto: string; chip: string }[] = [
+  { origen: "china", titulo: "Socios estratégicos asiáticos", uno: "Socio estratégico asiático", color: "bg-red-600", borde: "border-red-200 hover:border-red-500", texto: "text-red-700", chip: "bg-red-600 text-white" },
+  { origen: "usa", titulo: "Proveedores americanos", uno: "Proveedor americano", color: "bg-amber-400", borde: "border-amber-200 hover:border-amber-400", texto: "text-amber-700", chip: "bg-amber-400 text-amber-950" },
+  { origen: "local", titulo: "Recurrentes locales", uno: "Recurrente local", color: "bg-emerald-600", borde: "border-emerald-200 hover:border-emerald-500", texto: "text-emerald-700", chip: "bg-emerald-600 text-white" },
+];
+export const grupoDe = (o: string) => GRUPOS.find((g) => g.origen === o) ?? GRUPOS[1];
 export type EstadoOc = "borrador" | "enviada" | "proforma" | "embarcada" | "recibida" | "cancelada";
 
 export const ESTADOS_OC: Record<EstadoOc, string> = {

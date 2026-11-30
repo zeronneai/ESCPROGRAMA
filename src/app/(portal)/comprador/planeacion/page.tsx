@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { Planeador } from "@/components/planeacion/planeador";
 import { requireBuyer } from "@/lib/auth/guards";
-import { calcular, ESTADOS_OC, fechaCortaMx, fmtNum, notaFaltante, PARAMETROS_BASE, type ArticuloPlan, type PlanProveedor } from "@/lib/planeacion";
+import { calcular, ESTADOS_OC, fechaCortaMx, fmtNum, GRUPOS, grupoDe, notaFaltante, PARAMETROS_BASE, type ArticuloPlan, type PlanProveedor } from "@/lib/planeacion";
 import { ProveedorSelect } from "@/components/planeacion/proveedor-select";
 import { cargarPlaneacion, type OcLinea, type OcResumen } from "@/lib/planeacion-server";
 import { createClient } from "@/lib/supabase/server";
@@ -66,7 +66,8 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
   }
 
   return (
-    <div className="space-y-5">
+    // Usa todo el ancho de la pantalla (la tabla es como el Excel).
+    <div className="mx-[calc(50%-50vw+0.75rem)] space-y-5 sm:mx-[calc(50%-50vw+1.5rem)]">
       <PageHeader
         title="Planeación de compras"
         subtitle={
@@ -91,24 +92,23 @@ export default async function PlaneacionPage({ searchParams }: { searchParams: P
 
       {!prov ? (
         <div className="space-y-6">
-          {(["china", "usa"] as const).map((origen) => {
+          {GRUPOS.map(({ origen, titulo, color, borde, texto, chip }) => {
             const lista = proveedores.filter((p) => p.origen === origen);
             if (!lista.length) return null;
-            const china = origen === "china";
             return (
               <section key={origen} className="space-y-2">
-                <h2 className={`flex items-center gap-2 text-sm font-bold uppercase tracking-wide ${china ? "text-red-700" : "text-amber-700"}`}>
-                  <span className={`h-3 w-3 rounded-sm ${china ? "bg-red-600" : "bg-amber-400"}`} />
-                  {china ? "Socios estratégicos asiáticos" : "Proveedores americanos"}
+                <h2 className={`flex items-center gap-2 text-sm font-bold uppercase tracking-wide ${texto}`}>
+                  <span className={`h-3 w-3 rounded-sm ${color}`} />
+                  {titulo}
                 </h2>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
                   {lista.map((p) => {
                     const r = resumen.get(p.id)!;
                     return (
-                      <Link key={p.id} href={`/comprador/planeacion?p=${p.id}`} className={`group rounded-xl border-2 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${china ? "border-red-200 hover:border-red-500" : "border-amber-200 hover:border-amber-400"}`}>
+                      <Link key={p.id} href={`/comprador/planeacion?p=${p.id}`} className={`group rounded-xl border-2 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${borde}`}>
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-bold text-slate-900">{p.nombre.toUpperCase()}</p>
-                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${china ? "bg-red-600 text-white" : "bg-amber-400 text-amber-950"}`}>{p.entrega_dias} días</span>
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${chip}`}>{p.entrega_dias} días</span>
                         </div>
                         <p className="mt-0.5 text-xs text-slate-500">{r.n} artículos · {r.abiertas} {r.abiertas === 1 ? "OC abierta" : "OCs abiertas"}{r.proxima ? ` · próxima llegada ${fechaCortaMx(r.proxima)}` : ""}</p>
                         <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
@@ -142,11 +142,11 @@ function ProveedorVista({ prov, todos, articulos, ocs, ocLineas, hoy, todas }: {
   const cerradas = ocsProv.length - ocsProv.filter((o) => o.estado !== "recibida" && o.estado !== "cancelada").length;
   return (
     <div className="space-y-4">
-      <div className={`flex flex-wrap items-center gap-3 rounded-xl border-l-8 bg-white p-4 shadow-sm ${china ? "border-red-600" : "border-amber-400"}`}>
+      <div className={`flex flex-wrap items-center gap-3 rounded-xl border-l-8 bg-white p-4 shadow-sm ${prov.origen === "china" ? "border-red-600" : prov.origen === "local" ? "border-emerald-600" : "border-amber-400"}`}>
         <Link href="/comprador/planeacion" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">← Proveedores</Link>
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-bold">{prov.nombre.toUpperCase()}</h2>
-          <p className="text-xs text-slate-500">{china ? "Socio estratégico asiático" : "Proveedor americano"} · entrega {prov.entrega_dias} días{prov.contenedor_cbm ? ` · contenedor ${fmtNum(prov.contenedor_cbm)} CBM` : ""}{prov.tope_usd ? ` · tope $${fmtNum(prov.tope_usd)} por OC` : ""}</p>
+          <p className="text-xs text-slate-500">{grupoDe(prov.origen).uno} · entrega {prov.entrega_dias} días{prov.contenedor_cbm ? ` · contenedor ${fmtNum(prov.contenedor_cbm)} CBM` : ""}{prov.tope_usd ? ` · tope $${fmtNum(prov.tope_usd)} por OC` : ""}</p>
         </div>
         <label className="text-xs text-slate-500">
           Cambiar a
