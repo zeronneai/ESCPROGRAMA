@@ -200,10 +200,17 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                 <div className="mt-1 space-y-1.5 pl-7">
                   <label className="flex items-start gap-2 rounded-md bg-sky-50 px-2 py-1.5 text-xs text-sky-900">
                     <input type="checkbox" className="mt-0.5" checked={f.parcial} onChange={(e) => setFacturas((x) => x!.map((y, j) => (j === k ? { ...y, parcial: e.target.checked } : y)))} />
-                    <span><b>Es un abono parcial</b>: la factura todavía no se termina de pagar{f.cobrado > 0 ? ` (lleva ${Math.round(f.cobrado)}% cobrado)` : ""}. El pago se liga a la factura y no se pide la comisión todavía.</span>
+                    <span><b>Es un abono parcial</b>: la factura todavía no se termina de pagar{f.cobrado > 0 ? ` (lleva ${Math.round(f.cobrado)}% cobrado)` : ""}. El abono se descuenta de lo que falta (sin poner porcentajes) y no se pide la comisión todavía.</span>
                   </label>
                   {f.parcial ? (
-                    <p className="text-xs text-sky-800">Cuando llegue el último abono, identifícalo sin palomear esta casilla y la factura quedará pagada.</p>
+                    <p className="text-xs text-sky-800">
+                      {f.monto && (f.moneda ?? "MXN") === mov.moneda ? (() => {
+                        const total = f.monto * 1.16;
+                        const nuevo = Math.min(99.99, f.cobrado + (mov.monto / total) * 100);
+                        return <><b>Se descuenta solo:</b> con este abono lleva <b>{Math.round(nuevo)}% cobrado</b> y falta <b>{money2(Math.max(0, total * (1 - nuevo / 100)), f.moneda ?? "MXN")}</b> con IVA (factura de {money2(total, f.moneda ?? "MXN")} con IVA). </>;
+                      })() : <><b>Se descuenta solo</b> lo que paga este abono. </>}
+                      Cuando llegue el último abono, identifícalo sin palomear esta casilla y la factura quedará pagada.
+                    </p>
                   ) : (
                     <>
                       <p className="text-xs text-green-800">Quedará pagada con fecha {new Date(`${mov.fecha}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}. Revisa la comisión (ya trae lo que capturaste):</p>
