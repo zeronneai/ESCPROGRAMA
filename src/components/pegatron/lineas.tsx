@@ -34,10 +34,12 @@ export function LineasPegatron({ lineas, rol, inv }: { lineas: LineaPeg[]; rol: 
   }
   const [hay, setHay] = useState<Record<string, string>>({});
   const [ligar, setLigar] = useState<Record<string, string | undefined>>({});
+  const [factorTxt, setFactorTxt] = useState<Record<string, string>>({});
   async function guardarLiga(l: LineaPeg) {
     setBusy(l.id);
     setError(null);
-    const r = await ligarPartePegatronAction(l.numero_parte ?? l.articulo_esc, ligar[l.id] ?? "");
+    const fx = factorTxt[l.id];
+    const r = await ligarPartePegatronAction(l.numero_parte ?? l.articulo_esc, ligar[l.id] ?? "", fx === undefined || fx === "" ? null : Number(fx));
     setBusy(null);
     if (!r.ok) return setError(r.error);
     setLigar((x) => ({ ...x, [l.id]: undefined }));
@@ -99,7 +101,12 @@ export function LineasPegatron({ lineas, rol, inv }: { lineas: LineaPeg[]; rol: 
                         <input autoFocus value={ligar[l.id] ?? ""} onChange={(e) => setLigar((y) => ({ ...y, [l.id]: e.target.value.toUpperCase() }))} onKeyDown={(e) => { if (e.key === "Enter") void guardarLiga(l); }} placeholder="ESC-TMA-4040, ESC-TMV-4040" className="min-w-0 flex-1 rounded-md border border-brand-300 px-2 py-1.5 font-mono text-xs uppercase" aria-label="Nuestro código" />
                         <button type="button" disabled={busy === l.id} onClick={() => void guardarLiga(l)} className="rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white">{busy === l.id ? "Guardando..." : "Guardar"}</button>
                         <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: undefined }))} className="text-xs text-slate-500 underline">Cancelar</button>
-                        <span className="basis-full text-[11px] text-slate-500">Si son varios (ej. colores), sepáralos con coma. Queda guardado para las siguientes órdenes.</span>
+                        <label className="flex basis-full items-center gap-1.5 text-xs text-slate-600">
+                          Conversión: piezas nuestras por cada {(l.unidad ?? "unidad").toLowerCase()} de Pegatron
+                          <input type="number" min={0} step="any" value={factorTxt[l.id] ?? String(x?.factor ?? 1)} onChange={(e) => setFactorTxt((y) => ({ ...y, [l.id]: e.target.value }))} className="w-20 rounded-md border border-slate-300 px-2 py-1 text-right text-xs" aria-label="Piezas nuestras por unidad de Pegatron" />
+                          <span className="text-[11px] text-slate-400">(1 si es la misma unidad)</span>
+                        </label>
+                        <span className="basis-full text-[11px] text-slate-500">Si son varios códigos (ej. colores), sepáralos con coma. Queda guardado para las siguientes órdenes.</span>
                       </div>
                     );
                   }
@@ -110,7 +117,7 @@ export function LineasPegatron({ lineas, rol, inv }: { lineas: LineaPeg[]; rol: 
                         <p key={i.clave} className="flex justify-between gap-3"><span className="truncate"><span className="font-mono font-semibold">{i.clave}</span>{i.nombre ? <span className="text-slate-500"> · {i.nombre.slice(0, 40)}</span> : null}{i.alias?.length ? <span className="text-slate-400"> · Pegatron: <span className="font-mono">{i.alias.join(", ")}</span></span> : null}</span><b className="tabular-nums">{fmt(Math.max(0, i.existencia))}{x.factor !== 1 ? ` pz = ${fmt(Math.floor((Math.max(0, i.existencia) / x.factor) * 100) / 100)} ${(l.unidad ?? "").toLowerCase()}` : ""}</b></p>
                       ))}
                       {x.factor !== 1 && <p className="text-[10px] text-slate-500">1 {(l.unidad ?? "unidad").toLowerCase()} de Pegatron = {fmt(x.factor)} piezas nuestras</p>}
-                      {puede && <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: x.claves.join(", ") }))} className="mt-0.5 text-[11px] text-brand-700 underline">Cambiar código</button>}
+                      {puede && <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: x.claves.join(", ") }))} className="mt-0.5 text-[11px] text-brand-700 underline">Cambiar código o conversión</button>}
                     </div>
                   ) : puede ? (
                     <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: x?.claves.join(", ") ?? "" }))} className="mt-1 rounded-md border border-brand-300 bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-100">+ Poner nuestro código (para ver el inventario)</button>

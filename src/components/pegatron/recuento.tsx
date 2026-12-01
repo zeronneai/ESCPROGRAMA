@@ -164,7 +164,7 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                         {(lig.items.length > 1 || factor !== 1) && <p className="flex justify-between border-t border-slate-100 pt-0.5 font-semibold"><span>Total</span><span className="tabular-nums">{fmt(totalPz!)}{factor !== 1 ? ` pz = ${enPeg(totalPz!)} ${uPeg}` : ""}</span></p>}
                         {factor !== 1 && <p className="text-[10px] text-slate-500">1 {uPeg || "unidad"} de Pegatron = {fmt(factor)} piezas nuestras</p>}
                         <p className={`font-semibold ${totalInv! >= pide ? "text-green-700" : totalInv! > 0 ? "text-amber-700" : "text-red-700"}`}>{totalInv! >= pide ? "Sí alcanza" : totalInv! > 0 ? "No alcanza todo" : "Sin existencia"}</p>
-                        {puedeLigar && <button type="button" onClick={() => setLigando((x) => ({ ...x, [k]: lig.claves.join(", ") }))} className="text-[11px] text-brand-700 underline">Cambiar código</button>}
+                        {puedeLigar && <button type="button" onClick={() => setLigando((x) => ({ ...x, [k]: lig.claves.join(", ") }))} className="text-[11px] text-brand-700 underline">Cambiar código o conversión</button>}
                       </div>
                     ) : (
                       <div className="space-y-0.5">
