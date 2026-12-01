@@ -343,15 +343,6 @@ export function PantallaTV({ inicial, extraInicial }: { inicial: AvanceMeta[]; e
             </p>
           </div>
         </div>
-        {(extra.pagos?.length ?? 0) > 0 && (
-          <div className="flex min-w-0 flex-1 items-center justify-center">
-            <div className="flex max-w-[900px] items-center gap-3 rounded-2xl bg-red-600 px-5 py-2 text-white shadow-lg" style={{ animation: "tv-entra .6s both" }}>
-              <span className="relative flex h-3 w-3 shrink-0"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-70" /><span className="relative inline-flex h-3 w-3 rounded-full bg-white" /></span>
-              <span className="shrink-0 text-lg font-extrabold">💰 Pagos por identificar:</span>
-              <span className="truncate text-lg font-semibold">{extra.pagos!.map((p) => `${p.quien}${p.n > 1 ? ` (${p.n})` : ""}`).join(" · ")}</span>
-            </div>
-          </div>
-        )}
         <p className="text-4xl font-extrabold tabular-nums text-slate-800">{hora}</p>
         {aviso && (
           <div className="absolute inset-x-0 top-2 z-50 mx-auto w-fit rounded-full bg-green-600 px-8 py-3 text-2xl font-extrabold text-white shadow-2xl" style={{ animation: "tv-aviso 9s ease-in-out both" }}>{aviso}</div>
@@ -417,6 +408,24 @@ export function PantallaTV({ inicial, extraInicial }: { inicial: AvanceMeta[]; e
           </div>
           <div className="mb-3 h-1 overflow-hidden rounded-full bg-slate-100"><div key={slide} className="h-1 bg-brand-500" style={{ animation: `tv-barra ${SEG}s linear both` }} /></div>
           <div key={`${slide}-${pag}-${consejo}`} className="min-h-0 flex-1 overflow-hidden" style={{ animation: "tv-entra .6s both" }}>{panel[slide]}</div>
+          {/* Pagos por identificar: siempre a la vista (solo nombre y cuantos, sin montos). Se quitan al identificarlos. */}
+          {(extra.pagos?.length ?? 0) > 0 && (
+            <div className="mt-3 shrink-0 rounded-2xl border-2 border-red-300 bg-red-50 p-4" style={{ animation: "tv-entra .6s both" }}>
+              <p className="mb-2 flex items-center gap-2 text-xl font-extrabold text-red-700">
+                <span className="relative flex h-3.5 w-3.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" /><span className="relative inline-flex h-3.5 w-3.5 rounded-full bg-red-600" /></span>
+                💰 Pagos por identificar
+              </p>
+              <ul className="space-y-1.5">
+                {extra.pagos!.slice(0, 6).map((p) => (
+                  <li key={p.quien} className="flex items-center justify-between gap-3 rounded-xl bg-white px-4 py-2.5 shadow-sm">
+                    <span className="truncate text-2xl font-bold text-slate-900">{p.quien}</span>
+                    <span className="shrink-0 rounded-full bg-red-600 px-3.5 py-1 text-2xl font-extrabold tabular-nums text-white">{p.n}</span>
+                  </li>
+                ))}
+              </ul>
+              {extra.pagos!.length > 6 && <p className="mt-1.5 text-right text-base font-semibold text-red-700">y {extra.pagos!.length - 6} más</p>}
+            </div>
+          )}
         </aside>
       </div>
 
