@@ -6,7 +6,7 @@ import { articuloEscAction, hayInventarioPegatronAction, marcarPedidoPegatronAct
 
 export type LineaPeg = {
   id: string; item: string | null; numero_parte: string | null; descripcion: string; cantidad: number | string; unidad: string | null;
-  entrega: string | null; articulo_esc: string; pedido_at: string | null; pedido_nombre: string | null; de_inventario?: boolean;
+  entrega: string | null; articulo_esc: string; pedido_at: string | null; pedido_nombre: string | null; de_inventario?: boolean; inventario_cantidad?: number | string | null;
 };
 
 const fmt = (n: number | string) => Number(n).toLocaleString("es-MX", { maximumFractionDigits: 3 });
@@ -82,6 +82,7 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className={`text-sm font-medium ${pedido ? "text-green-800" : "text-amber-800"}`}>
                 {pedido ? `✓ ${l.de_inventario ? "Hay en inventario (se surte del almacén)" : "Pedido"} ${fecha(l.pedido_at)}${l.pedido_nombre ? ` por ${l.pedido_nombre}` : ""}` : "Por pedir"}
+                {Number(l.inventario_cantidad ?? 0) > 0 && !l.de_inventario && <span className="ml-1 text-green-700">· hay {fmt(l.inventario_cantidad!)} en inventario{pedido ? "" : `, faltan ${fmt(Number(l.cantidad) - Number(l.inventario_cantidad))}`}</span>}
               </span>
               {comprador && (
                 <div className="flex flex-wrap gap-2">

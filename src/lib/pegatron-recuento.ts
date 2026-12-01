@@ -17,6 +17,8 @@ export interface LineaRecuento {
   unidad: string | null;
   entrega?: string | null;
   pedido_at: string | null;
+  /** Lo que ya hay en inventario para este renglon (si no alcanza, se pide lo demas). */
+  inventario_cantidad?: number | string | null;
   po: string;
   oc_id: string;
 }
@@ -28,6 +30,8 @@ export interface FilaRecuento {
   ocs: { id: string; po: string }[];
   entrega: string | null;
   lineas: string[];
+  /** Lo que ya se aparto del inventario (renglones que no alcanzaron). */
+  apartado: number;
 }
 
 /** Agrupa los renglones pendientes por articulo (por clave si la tiene, si no por el texto). */
@@ -37,11 +41,14 @@ export function recuentoPorArticulo(lineas: LineaRecuento[]): FilaRecuento[] {
     if (l.pedido_at) continue;
     const clave = claveDeArticulo(l.articulo_esc);
     const key = clave ?? norm(l.articulo_esc);
-    const f = mapa.get(key) ?? { clave, articulo: l.articulo_esc, cantidades: [], ocs: [], entrega: null, lineas: [] };
+    const f = mapa.get(key) ?? { clave, articulo: l.articulo_esc, cantidades: [], ocs: [], entrega: null, lineas: [], apartado: 0 };
     const u = (l.unidad ?? "").trim().toUpperCase() || "PZA";
+    const hay = Math.min(Number(l.inventario_cantidad ?? 0), Number(l.cantidad));
+    const falta = Number(l.cantidad) - hay;
+    f.apartado += hay;
     const c = f.cantidades.find((x) => x.unidad === u);
-    if (c) c.total += Number(l.cantidad);
-    else f.cantidades.push({ unidad: u, total: Number(l.cantidad) });
+    if (c) c.total += falta;
+    else f.cantidades.push({ unidad: u, total: falta });
     if (!f.ocs.some((o) => o.id === l.oc_id)) f.ocs.push({ id: l.oc_id, po: l.po });
     if (l.entrega && (!f.entrega || l.entrega < f.entrega)) f.entrega = l.entrega;
     f.lineas.push(l.id);

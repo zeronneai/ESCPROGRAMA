@@ -121,16 +121,31 @@ export async function articuloEscAction(lineaId: string, articulo: string): Prom
 }
 
 /** El comprador: hay en inventario (se surte del almacen y ya no sale por pedir), o quitarlo. */
-export async function hayInventarioPegatronAction(lineas: string[], si: boolean): Promise<Result> {
+export async function hayInventarioPegatronAction(lineas: string[], si: boolean, cantidad?: number | null): Promise<Result<{ surtido: number; falta: number }>> {
   const u = await requireUser();
   if (u.rol !== "comprador") return { ok: false, error: "Solo el comprador marca lo que hay en inventario." };
   const ids = z.array(uuid).min(1).max(500).safeParse(lineas);
   if (!ids.success) return { ok: false, error: "Renglones inválidos" };
+  if (si && cantidad != null && !(cantidad > 0)) return { ok: false, error: "Pon cuántos hay en inventario." };
   const supabase = await createClient();
-  for (const id of ids.data) {
-    const { error } = await supabase.rpc("pegatron_inventario", { p_linea: id, p_si: si });
-    if (error) return { ok: false, error: /pegatron_inventario/.test(error.message) ? "Falta correr la actualización 0113 en la base." : sinTablas(error.message) };
+  // Lo que hay se reparte entre los renglones (la entrega mas proxima primero).
+  const { data: ls } = await supabase.from("pegatron_oc_lineas").select("id, cantidad, entrega").in("id", ids.data);
+  const orden = ((ls ?? []) as { id: string; cantidad: string; entrega: string | null }[]).sort((a, b) => (a.entrega ?? "9999").localeCompare(b.entrega ?? "9999"));
+  let resto = cantidad ?? Infinity;
+  let surtido = 0;
+  let total = 0;
+  for (const l of orden) {
+    const c = Number(l.cantidad);
+    total += c;
+    const toca = si ? Math.min(c, resto) : 0;
+    if (si && toca <= 0) continue;
+    const args: Record<string, unknown> = { p_linea: l.id, p_si: si };
+    if (si) args.p_cantidad = toca;
+    const { error } = await supabase.rpc("pegatron_inventario", args);
+    if (error) return { ok: false, error: /pegatron_inventario|p_cantidad/.test(error.message) ? "Falta correr la actualización 0114 en la base." : sinTablas(error.message) };
+    resto -= toca;
+    surtido += toca;
   }
   revalidatePath("/pedidos-pegatron", "layout");
-  return { ok: true };
+  return { ok: true, surtido, falta: Math.max(0, total - surtido) };
 }

@@ -11,11 +11,13 @@ import { PERMISO_LABEL, type PermisoTipo, type TipoSolicitud } from "@/lib/rrhh"
 export function ResolverRh({ id, visto, aprobar, tipo = "permiso", permisoTipo = null, dias = 0, diasRango = null }: { id: string; visto: boolean; aprobar: boolean; tipo?: TipoSolicitud; permisoTipo?: PermisoTipo | null; dias?: number; diasRango?: number | null }) {
   const router = useRouter();
   const [pend, start] = useTransition();
+  const [cual, setCual] = useState<string | null>(null);
   const [com, setCom] = useState("");
   const [como, setComo] = useState<TipoSolicitud>(tipo);
   const [pt, setPt] = useState<PermisoTipo>(permisoTipo ?? "ausentarse");
   const [d, setD] = useState(String(tipo === "vacaciones" ? dias : (diasRango ?? 1)));
-  const hacer = (accion: "visto" | "aprobar" | "rechazar") =>
+  const hacer = (accion: "visto" | "aprobar" | "rechazar") => {
+    setCual(accion);
     start(async () => {
       const r = await resolverRhAction(id, accion, com, accion === "aprobar" ? { tipo: como, permiso_tipo: como === "permiso" ? pt : null, dias: como === "vacaciones" ? Number(d) : null } : undefined);
       if (!r.ok) return toast(r.error, "error");
@@ -23,6 +25,8 @@ export function ResolverRh({ id, visto, aprobar, tipo = "permiso", permisoTipo =
       setCom("");
       router.refresh();
     });
+  };
+  const carga = (a: string) => pend && cual === a;
   const sel = "rounded-md border border-slate-300 px-2 py-1.5 text-sm";
   return (
     <div className="space-y-2">
@@ -49,16 +53,16 @@ export function ResolverRh({ id, visto, aprobar, tipo = "permiso", permisoTipo =
       <div className="flex flex-wrap items-center gap-2">
         <input value={com} onChange={(e) => setCom(e.target.value)} maxLength={500} placeholder="Comentario (opcional)" className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm sm:w-auto sm:min-w-0 sm:max-w-xs sm:flex-1" />
         {visto && (
-          <Button variant="secondary" loading={pend} onClick={() => hacer("visto")} className="border-green-500 text-green-700">
+          <Button variant="secondary" loading={carga("visto")} disabled={pend && cual !== "visto"} onClick={() => hacer("visto")} className="border-green-500 text-green-700">
             ✓ Visto bueno
           </Button>
         )}
         {aprobar && (
-          <Button variant="secondary" loading={pend} onClick={() => hacer("aprobar")} className="border-green-500 text-green-700">
+          <Button variant="secondary" loading={carga("aprobar")} disabled={pend && cual !== "aprobar"} onClick={() => hacer("aprobar")} className="border-green-500 text-green-700">
             ✓ Autorizar
           </Button>
         )}
-        <Button variant="secondary" loading={pend} onClick={() => hacer("rechazar")} className="border-red-300 text-red-700">
+        <Button variant="secondary" loading={carga("rechazar")} disabled={pend && cual !== "rechazar"} onClick={() => hacer("rechazar")} className="border-red-300 text-red-700">
           ✗ No autorizar
         </Button>
       </div>

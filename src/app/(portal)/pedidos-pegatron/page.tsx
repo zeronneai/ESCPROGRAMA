@@ -8,7 +8,7 @@ import { recuentoPorArticulo } from "@/lib/pegatron-recuento";
 import { facturasPorOc, fechaCorta } from "@/lib/pegatron-facturas";
 import { createClient } from "@/lib/supabase/server";
 
-type Linea = { id: string; articulo_esc: string; descripcion: string; cantidad: number | string; unidad: string | null; entrega?: string | null; pedido_at: string | null };
+type Linea = { id: string; articulo_esc: string; descripcion: string; cantidad: number | string; unidad: string | null; entrega?: string | null; pedido_at: string | null; inventario_cantidad?: number | string | null; de_inventario?: boolean };
 type Oc = { id: string; folio: string; po_numero: string; fecha: string | null; autor_nombre: string | null; created_at: string; tipo?: string | null; pegatron_oc_lineas: Linea[] };
 
 const fmt = (n: number | string) => Number(n).toLocaleString("es-MX", { maximumFractionDigits: 3 });
@@ -18,9 +18,11 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
   const { ver = "pendientes", seccion: sec } = await searchParams;
   const seccion = sec === "sobrepedido" ? "sobrepedido" : "linea";
   const supabase = await createClient();
-  const consulta = (cols: string) =>
-    supabase.from("pegatron_oc").select(`${cols}, pegatron_oc_lineas(id, articulo_esc, descripcion, cantidad, unidad, entrega, pedido_at)`).order("created_at", { ascending: false }).limit(300);
+  const consulta = (cols: string, lin = "id, articulo_esc, descripcion, cantidad, unidad, entrega, pedido_at, inventario_cantidad, de_inventario") =>
+    supabase.from("pegatron_oc").select(`${cols}, pegatron_oc_lineas(${lin})`).order("created_at", { ascending: false }).limit(300);
   let { data, error } = await consulta("id, folio, po_numero, fecha, autor_nombre, created_at, tipo");
+  // Sin la 0114 todavia no hay cantidad en inventario.
+  if (error && /inventario/.test(error.message)) ({ data, error } = await consulta("id, folio, po_numero, fecha, autor_nombre, created_at, tipo", "id, articulo_esc, descripcion, cantidad, unidad, entrega, pedido_at"));
   // Sin la 0064 todavia no hay secciones: todo cuenta como de linea.
   if (error && /tipo/.test(error.message)) ({ data, error } = await consulta("id, folio, po_numero, fecha, autor_nombre, created_at"));
   const todas = ((data ?? []) as unknown as Oc[]).map((o) => ({ ...o, tipo: o.tipo === "sobrepedido" ? "sobrepedido" : "linea", pend: o.pegatron_oc_lineas.filter((l) => !l.pedido_at).length }));

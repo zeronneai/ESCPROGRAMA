@@ -23,7 +23,16 @@ const fecha = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-MX
  */
 export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, today, almacen, puedePrevio, puedeAvisar }: { movs: MovConc[]; modo: "vendedor" | "finanzas" | "direccion"; uid: string; vendedores?: { id: string; nombre: string }[]; inicial?: Ver; today?: string; almacen?: boolean; /** Jefa, gerente, CEO o comprador: marcar pagos identificados antes del portal. */ puedePrevio?: boolean; /** Jefa de ventas o gerente: avisar a que vendedor es cada pago. */ puedeAvisar?: boolean }) {
   const router = useRouter();
-  const [pend, start] = useTransition();
+  const [pend, startT] = useTransition();
+  const [enCurso, setEnCurso] = useState<string | null>(null);
+  // Solo el renglon que se pico se pone a cargar.
+  const start = (fn: () => Promise<unknown>, id?: string) => {
+    setEnCurso(id ?? null);
+    startT(async () => {
+      await fn();
+    });
+  };
+  const ocupado = (id: string) => pend && enCurso === id;
   const [ver, setVer] = useState<Ver>(inicial ?? (modo === "vendedor" ? "libres" : "todos"));
   const vencido = (m: MovConc) => !m.tomado_por && diasRestantes(m.created_at) <= 0;
   const [cuenta, setCuenta] = useState<string>("");
@@ -61,7 +70,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
       if (!r.ok) return toast(r.error, "error");
       toast("Pago soltado", "success");
       router.refresh();
-    });
+    }, m.id);
   const nombreDe = (id: string | null | undefined) => vendedores.find((v) => v.id === id)?.nombre ?? "un vendedor";
   const avisar = (m: MovConc, vid: string) =>
     start(async () => {
@@ -69,14 +78,14 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
       if (!r.ok) return toast(r.error, "error");
       toast(vid ? `Listo: le avisamos a ${nombreDe(vid)} que identifique este pago` : "Se quitó el aviso", "success");
       router.refresh();
-    });
+    }, m.id);
   const pagar = (filaId: string) =>
     start(async () => {
       const r = await marcarPagadaConciliacionAction(filaId);
       if (!r.ok) return toast(r.error, "error");
       toast("Factura marcada pagada con la fecha del abono", "success");
       router.refresh();
-    });
+    }, filaId);
   const opciones: Ver[] = modo === "vendedor" ? [...(movs.some((m) => m.asignado_a === uid && !m.tomado_por) ? (["avisados"] as Ver[]) : []), "libres", "vencidos", "mios", "todos"] : ["vencidos", "libres", ...(movs.some((m) => m.asignado_a && !m.tomado_por) ? (["avisados"] as Ver[]) : []), "identificados", ...(movs.some((m) => m.previo) ? (["previos"] as Ver[]) : []), "todos"];
   const nombre = { libres: "Por identificar", vencidos: "No identificados (+7 días)", mios: "Los míos", avisados: modo === "vendedor" ? "La jefa dice que son tuyos" : "Avisados al vendedor", identificados: "Identificados", previos: "Antes del portal", todos: "Todos" };
   const deshacerPrevio = (m: MovConc) =>
@@ -85,7 +94,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
       const r = await quitarPrevioAction(m.id);
       if (!r.ok) return toast(r.error, "error");
       router.refresh();
-    });
+    }, m.id);
 
   return (
     <div className="space-y-3">
@@ -135,7 +144,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                 {!m.tomado_por && !m.previo && modo !== "vendedor" && (puedeAvisar ? (
                   <label className="mt-1 mr-1 inline-flex items-center gap-1 text-xs text-slate-600">
                     {m.asignado_a ? <span className="rounded-full bg-violet-100 px-2 py-0.5 font-semibold text-violet-800">Avisado a</span> : "Avisar a:"}
-                    <select value={m.asignado_a ?? ""} disabled={pend} onChange={(e) => avisar(m, e.target.value)} className={`rounded-md border px-1.5 py-0.5 text-xs ${m.asignado_a ? "border-violet-300 bg-violet-50 font-semibold text-violet-900" : "border-slate-300"}`} aria-label="Avisar al vendedor">
+                    <select value={m.asignado_a ?? ""} disabled={ocupado(m.id)} onChange={(e) => avisar(m, e.target.value)} className={`rounded-md border px-1.5 py-0.5 text-xs ${m.asignado_a ? "border-violet-300 bg-violet-50 font-semibold text-violet-900" : "border-slate-300"}`} aria-label="Avisar al vendedor">
                       <option value="">{m.asignado_a ? "Quitar aviso" : "Elige al vendedor"}</option>
                       {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
                     </select>
@@ -169,7 +178,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                             {" · "}
                             {modo === "vendedor" && <Link href={`/vendedor/bitacora/venta/${f.venta_id}?comision=1#comision`} className="underline">poner comisión</Link>}
                             {" · "}
-                            <button type="button" disabled={pend} onClick={() => pagar(f.id)} className="underline">marcar pagada</button>
+                            <button type="button" disabled={ocupado(f.id)} onClick={() => pagar(f.id)} className="underline">{ocupado(f.id) ? "guardando..." : "marcar pagada"}</button>
                           </>
                         )}
                       </span>
@@ -187,11 +196,11 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                   {modo === "direccion" && !m.tomado_por && abierto !== m.id && (
                     <button type="button" onClick={() => setAbierto(m.id)} className="rounded-full bg-slate-800 px-3 py-1 font-semibold text-white hover:bg-slate-900">Identificar</button>
                   )}
-                  {puedeSoltar && <button type="button" disabled={pend} onClick={() => soltar(m)} className="text-slate-500 hover:underline">Soltar</button>}
+                  {puedeSoltar && <button type="button" disabled={ocupado(m.id)} onClick={() => soltar(m)} className="text-slate-500 hover:underline">{ocupado(m.id) ? "Soltando..." : "Soltar"}</button>}
                   {(puedePrevio || modo === "finanzas") && !m.tomado_por && previoAbierto !== m.id && (
                     <button type="button" onClick={() => setPrevioAbierto(m.id)} className="rounded-full border border-indigo-300 px-3 py-1 font-semibold text-indigo-800 hover:bg-indigo-50" title={modo === "finanzas" ? "Pago de facturas que no están en el portal (anteriores a noviembre): solo pon los folios" : "Ya se había identificado a mano antes del portal"}>{modo === "finanzas" ? "Identificar" : "Ya identificado antes"}</button>
                   )}
-                  {(puedePrevio || (modo === "finanzas" && m.previo_por === uid)) && m.previo && <button type="button" disabled={pend} onClick={() => deshacerPrevio(m)} className="text-slate-500 hover:underline">Deshacer</button>}
+                  {(puedePrevio || (modo === "finanzas" && m.previo_por === uid)) && m.previo && <button type="button" disabled={ocupado(m.id)} onClick={() => deshacerPrevio(m)} className="text-slate-500 hover:underline">{ocupado(m.id) ? "Deshaciendo..." : "Deshacer"}</button>}
                 </span>
               </span>
               {previoAbierto === m.id && (

@@ -123,6 +123,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 106 | `0111_comprador_recepcion_soltar.sql` | **Comprador en Recepción y soltar pagos**: el comprador revisa Recepción de facturas como finanzas y puede soltar pagos mal identificados; al soltar, la factura que ese pago marcó pagada vuelve a por cobrar. |
 | 107 | `0112_conciliacion_avisar_vendedor.sql` | **La jefa avisa a qué vendedor es cada pago**: elige al vendedor en Conciliaciones, al vendedor le sale ventana y notificación, y la pantalla de metas muestra en vivo quién tiene pagos por identificar. |
 | 108 | `0113_pegatron_hay_inventario.sql` | **Pedidos Pegatron: Hay en inventario**: además de "Ya lo pedí", el comprador marca lo que se surte del almacén. |
+| 109 | `0114_pegatron_inventario_cantidad.sql` | **Pegatron: cuántos hay en inventario**: el comprador pone la cantidad; si no alcanza, solo queda por pedir lo que falta. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

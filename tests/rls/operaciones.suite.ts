@@ -119,6 +119,11 @@ export function operacionesSuite() {
       expect((await q(A("jefa"), "select pedido_nombre from public.pegatron_oc_lineas where id=$1", [ls[0].id])).rows[0].pedido_nombre).toBeTruthy();
       // Hay en inventario: se resuelve sin pedirlo; ya lo pedi lo regresa a pedido
       expect(await failure(q(A("jefa"), "select public.pegatron_inventario($1, true)", [ls[1].id]))).toMatch(/comprador/);
+      // Con cantidad: si no alcanza se queda por pedir lo que falta; si alcanza queda surtido
+      const cant = Number((await q(w.buyer1, "select cantidad from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0].cantidad);
+      await q(w.buyer1, "select public.pegatron_inventario($1, true, $2)", [ls[1].id, cant - 1]);
+      expect((await q(w.buyer1, "select de_inventario, pedido_at is not null as resuelto, inventario_cantidad::float c from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0]).toEqual({ de_inventario: false, resuelto: false, c: cant - 1 });
+      expect(await failure(q(w.buyer1, "select public.pegatron_inventario($1, true, 0)", [ls[1].id]))).toMatch(/cuantos hay/);
       await q(w.buyer1, "select public.pegatron_inventario($1, true)", [ls[1].id]);
       expect((await q(w.buyer1, "select de_inventario, pedido_at is not null as resuelto from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0]).toEqual({ de_inventario: true, resuelto: true });
       await q(w.buyer1, "select public.pegatron_pedido($1, true)", [ls[1].id]);
