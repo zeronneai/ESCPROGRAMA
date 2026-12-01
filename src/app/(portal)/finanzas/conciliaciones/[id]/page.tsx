@@ -33,7 +33,7 @@ export default async function ConciliacionDetalle({ params }: { params: Promise<
         <StatCard label="Sin identificar" value={libres.length} tone={libres.length ? "amber" : "default"} />
         <StatCard label="Monto sin identificar" value={money2(libres.reduce((a, m) => a + m.monto, 0), c.moneda as string)} />
       </div>
-      <ListaConciliacion movs={movs} modo={finanzas ? "finanzas" : "direccion"} uid={u.id} vendedores={(vends ?? []) as { id: string; nombre: string }[]} puedePrevio={["jefe_ventas", "gerente", "ceo", "comprador"].includes(u.rol)} />
+      <ListaConciliacion movs={movs} modo={finanzas ? "finanzas" : "direccion"} uid={u.id} vendedores={(vends ?? []) as { id: string; nombre: string }[]} puedePrevio={["jefe_ventas", "gerente", "ceo", "comprador"].includes(u.rol)} puedeAvisar={["jefe_ventas", "gerente", "ceo"].includes(u.rol)} />
     </div>
   );
 }

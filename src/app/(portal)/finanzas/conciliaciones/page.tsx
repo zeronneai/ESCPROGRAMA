@@ -54,7 +54,7 @@ export default async function Conciliaciones() {
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-slate-900">Pagos</h2>
           {!finanzas && <p className="text-xs text-slate-500">Puedes identificar un pago a nombre de un vendedor (o de alguien sin usuario en el portal).</p>}
-          <ListaConciliacion movs={todos} modo={finanzas ? "finanzas" : "direccion"} uid={u.id} vendedores={(vends ?? []) as { id: string; nombre: string }[]} inicial={vencidos.length ? "vencidos" : "libres"} puedePrevio={["jefe_ventas", "gerente", "ceo", "comprador"].includes(u.rol)} />
+          <ListaConciliacion movs={todos} modo={finanzas ? "finanzas" : "direccion"} uid={u.id} vendedores={(vends ?? []) as { id: string; nombre: string }[]} inicial={vencidos.length ? "vencidos" : "libres"} puedePrevio={["jefe_ventas", "gerente", "ceo", "comprador"].includes(u.rol)} puedeAvisar={["jefe_ventas", "gerente", "ceo"].includes(u.rol)} />
         </section>
       )}
       <section className="space-y-2">

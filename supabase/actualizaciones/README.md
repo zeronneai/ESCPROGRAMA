@@ -121,6 +121,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 104 | `0109_abono_parcial_descuenta.sql` | **El abono parcial descuenta solo**: al identificar un abono parcial, el % cobrado sube con el abono (con IVA) contra el total de la factura con IVA; la cartera muestra solo lo que falta. |
 | 105 | `0110_total_con_iva.sql` | **Corrección**: el monto de las facturas ya es el total con IVA; arregla las facturas de antes de noviembre y los abonos parciales calculados con 0108/0109. |
 | 106 | `0111_comprador_recepcion_soltar.sql` | **Comprador en Recepción y soltar pagos**: el comprador revisa Recepción de facturas como finanzas y puede soltar pagos mal identificados; al soltar, la factura que ese pago marcó pagada vuelve a por cobrar. |
+| 107 | `0112_conciliacion_avisar_vendedor.sql` | **La jefa avisa a qué vendedor es cada pago**: elige al vendedor en Conciliaciones, al vendedor le sale ventana y notificación, y la pantalla de metas muestra en vivo quién tiene pagos por identificar. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

@@ -12,6 +12,8 @@ export interface ExtraPantalla {
   cierres: { quien: string; at: string }[];
   diario: { fecha: string; pct: number }[];
   hoy: { ventas: number; prospectos: number; cierres: number };
+  /** Pagos que la jefa ya avisó y el vendedor todavía no identifica. */
+  pagos?: { quien: string; n: number }[];
   ahora?: string;
 }
 const VACIO: ExtraPantalla = { ventas: [], cierres: [], diario: [], hoy: { ventas: 0, prospectos: 0, cierres: 0 } };
@@ -313,6 +315,7 @@ export function PantallaTV({ inicial, extraInicial }: { inicial: AvanceMeta[]; e
     `📈 El equipo lleva ${pctTxt(equipo)} · el ritmo es ${pctTxt(ritmo)}`,
     ...especiales.map((f) => `${esCasa(f) ? "🏠" : "🌵"} ${f.nombre} va en ${pctTxt(f.pct)}`),
     ...orden.filter((f) => f.pct >= 100).map((f) => `🎉 ¡${f.nombre} ya llegó a su meta!`),
+    ...(extra.pagos ?? []).map((p) => `💰 ${p.quien} tiene ${p.n === 1 ? "un pago" : `${p.n} pagos`} por identificar`),
     ...FRASES,
   ].filter(Boolean);
 
@@ -340,6 +343,15 @@ export function PantallaTV({ inicial, extraInicial }: { inicial: AvanceMeta[]; e
             </p>
           </div>
         </div>
+        {(extra.pagos?.length ?? 0) > 0 && (
+          <div className="flex min-w-0 flex-1 items-center justify-center">
+            <div className="flex max-w-[900px] items-center gap-3 rounded-2xl bg-red-600 px-5 py-2 text-white shadow-lg" style={{ animation: "tv-entra .6s both" }}>
+              <span className="relative flex h-3 w-3 shrink-0"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-70" /><span className="relative inline-flex h-3 w-3 rounded-full bg-white" /></span>
+              <span className="shrink-0 text-lg font-extrabold">💰 Pagos por identificar:</span>
+              <span className="truncate text-lg font-semibold">{extra.pagos!.map((p) => `${p.quien}${p.n > 1 ? ` (${p.n})` : ""}`).join(" · ")}</span>
+            </div>
+          </div>
+        )}
         <p className="text-4xl font-extrabold tabular-nums text-slate-800">{hora}</p>
         {aviso && (
           <div className="absolute inset-x-0 top-2 z-50 mx-auto w-fit rounded-full bg-green-600 px-8 py-3 text-2xl font-extrabold text-white shadow-2xl" style={{ animation: "tv-aviso 9s ease-in-out both" }}>{aviso}</div>

@@ -89,6 +89,25 @@ export function conciliacionSuite() {
       expect(await failure(q(aux, "select public.conciliacion_tomar($1, $2)", [m1, ["X"]]))).toMatch(/Solo los vendedores/);
     });
 
+    it("la jefa avisa a que vendedor es un pago: le llega aviso, sale en la pantalla y se quita al identificarlo", async () => {
+      const tag = randomUUID().slice(0, 6).toUpperCase();
+      const est = JSON.stringify({ banco: "BBVA", cuenta: "0152266" + tag.slice(0, 3), moneda: "MXN", desde: "2026-11-02", hasta: "2026-11-24", abonos: [{ fecha: "2026-11-21", descripcion: `SPEI AVISO-${tag}`, monto: 999 }] });
+      await q(aux, "select public.conciliacion_subir($1::jsonb)", [est]);
+      const m = (await q(w.seller1, "select id from public.conciliacion_movimientos where descripcion=$1", [`SPEI AVISO-${tag}`])).rows[0].id;
+      expect(await failure(q(w.seller2, "select public.conciliacion_asignar($1, $2)", [m, w.ids.s1]))).toMatch(/Solo la jefa/);
+      await q(jefa, "select public.conciliacion_asignar($1, $2)", [m, w.ids.s1]);
+      expect((await q(w.seller1, "select asignado_a from public.conciliacion_movimientos where id=$1", [m])).rows[0].asignado_a).toBe(w.ids.s1);
+      expect((await q(w.seller1, "select count(*)::int n from public.notifications where user_id=$1 and ref_id=$2", [w.ids.s1, m])).rows[0].n).toBe(1);
+      const anon = { id: randomUUID(), role: "anon" as const };
+      const nombre = (await q("postgres", "select nombre from public.profiles where id=$1", [w.ids.s1])).rows[0].nombre;
+      const pagos = () => q(anon, "select public.metas_pantalla_extra()->'pagos' p").then((r) => r.rows[0].p as { quien: string; n: number }[]);
+      expect((await pagos()).find((x) => x.quien === nombre)?.n).toBeGreaterThanOrEqual(1);
+      await q(w.seller1, "select public.conciliacion_tomar($1, $2)", [m, [`NOESTA-${tag}`]]);
+      const antes = (await pagos()).find((x) => x.quien === nombre)?.n ?? 0;
+      expect(await failure(q(jefa, "select public.conciliacion_asignar($1, $2)", [m, w.ids.s2]))).toMatch(/ya esta identificado/);
+      expect(antes).toBe(0);
+    });
+
     it("factura anterior a noviembre: solo folio y total; queda pagada con el abono y no cuenta en metas", async () => {
       const tag = randomUUID().slice(0, 6).toUpperCase();
       const est = JSON.stringify({ banco: "BBVA", cuenta: "0152277" + tag.slice(0, 3), moneda: "MXN", desde: "2026-11-02", hasta: "2026-11-24", abonos: [{ fecha: "2026-11-20", descripcion: `SPEI ANT-${tag}`, monto: 2320 }] });

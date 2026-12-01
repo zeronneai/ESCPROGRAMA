@@ -245,3 +245,15 @@ export async function ventaAnteriorAction(folio: string, total: number, moneda: 
   revalidar();
   return { ok: true, id: String(data) };
 }
+
+/** Jefa de ventas o gerente: avisar a que vendedor es un pago (null = quitar el aviso). */
+export async function asignarPagoAction(movId: string, vendedorId: string | null): Promise<Result> {
+  await requireUser();
+  if (!z.string().uuid().safeParse(movId).success) return { ok: false, error: "Pago inválido" };
+  if (vendedorId && !z.string().uuid().safeParse(vendedorId).success) return { ok: false, error: "Vendedor inválido" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("conciliacion_asignar", { p_mov: movId, p_vendedor: vendedorId });
+  if (error) return { ok: false, error: /conciliacion_asignar/.test(error.message) ? "Falta correr la actualización 0112 en la base." : friendlyError(error.message) };
+  revalidar();
+  return { ok: true };
+}

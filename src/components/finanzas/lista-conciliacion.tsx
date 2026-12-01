@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { marcarPagadaConciliacionAction, marcarPrevioAction, quitarPrevioAction, soltarPagoAction } from "@/actions/conciliaciones";
+import { asignarPagoAction, marcarPagadaConciliacionAction, marcarPrevioAction, quitarPrevioAction, soltarPagoAction } from "@/actions/conciliaciones";
 import { IdentificarPara, TomarPago } from "@/components/finanzas/tomar-pago";
 import { toast } from "@/components/feedback-global";
 import { Card, Input } from "@/components/ui";
@@ -11,7 +11,7 @@ import { enPeriodo, enRango, FILTRO_VACIO, FiltroFechas, type Filtro, type Perio
 import { diasRestantes, type MovConc } from "@/lib/conciliaciones";
 import { money2 } from "@/lib/ventas";
 
-type Ver = "libres" | "vencidos" | "mios" | "identificados" | "previos" | "todos";
+type Ver = "libres" | "vencidos" | "mios" | "avisados" | "identificados" | "previos" | "todos";
 const fecha = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
 
 /**
@@ -21,7 +21,7 @@ const fecha = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-MX
  * - direccion (jefa, gerente, CEO): ademas identifica a nombre de un vendedor.
  * Cada abono tiene 7 dias para identificarse; despues pasa a "No identificados" (rojo).
  */
-export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, today, almacen, puedePrevio }: { movs: MovConc[]; modo: "vendedor" | "finanzas" | "direccion"; uid: string; vendedores?: { id: string; nombre: string }[]; inicial?: Ver; today?: string; almacen?: boolean; /** Jefa, gerente, CEO o comprador: marcar pagos identificados antes del portal. */ puedePrevio?: boolean }) {
+export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, today, almacen, puedePrevio, puedeAvisar }: { movs: MovConc[]; modo: "vendedor" | "finanzas" | "direccion"; uid: string; vendedores?: { id: string; nombre: string }[]; inicial?: Ver; today?: string; almacen?: boolean; /** Jefa, gerente, CEO o comprador: marcar pagos identificados antes del portal. */ puedePrevio?: boolean; /** Jefa de ventas o gerente: avisar a que vendedor es cada pago. */ puedeAvisar?: boolean }) {
   const router = useRouter();
   const [pend, start] = useTransition();
   const [ver, setVer] = useState<Ver>(inicial ?? (modo === "vendedor" ? "libres" : "todos"));
@@ -47,18 +47,27 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
     if (ver === "identificados" && !m.tomado_por) return false;
     if (ver === "previos" && !m.previo) return false;
     if (ver === "mios" && m.vendedor_id !== uid) return false;
+    if (ver === "avisados" && !(m.asignado_a && !m.tomado_por && (modo !== "vendedor" || m.asignado_a === uid))) return false;
     if (cuenta && `${m.banco}|${m.cuenta ?? ""}` !== cuenta) return false;
     if (!dePeriodo(m, filtro.periodo) || !enRango(m.fecha, filtro)) return false;
     if (vend && quien(m) !== vend) return false;
     if (t && !(m.descripcion.toLowerCase().includes(t) || (m.referencia ?? "").toLowerCase().includes(t) || m.facturas.some((f) => f.folio.toLowerCase().includes(t)) || (tn > 0 && Math.abs(m.monto - tn) < 1))) return false;
     return true;
   });
-  const cuenta_ = (v: Ver) => movs.filter((m) => (v === "libres" ? !m.tomado_por && !vencido(m) : v === "vencidos" ? vencido(m) : v === "mios" ? m.vendedor_id === uid : v === "identificados" ? !!m.tomado_por : v === "previos" ? !!m.previo : true)).length;
+  const cuenta_ = (v: Ver) => movs.filter((m) => (v === "libres" ? !m.tomado_por && !vencido(m) : v === "vencidos" ? vencido(m) : v === "mios" ? m.vendedor_id === uid : v === "avisados" ? !!m.asignado_a && !m.tomado_por && (modo !== "vendedor" || m.asignado_a === uid) : v === "identificados" ? !!m.tomado_por : v === "previos" ? !!m.previo : true)).length;
   const soltar = (m: MovConc) =>
     start(async () => {
       const r = await soltarPagoAction(m.id);
       if (!r.ok) return toast(r.error, "error");
       toast("Pago soltado", "success");
+      router.refresh();
+    });
+  const nombreDe = (id: string | null | undefined) => vendedores.find((v) => v.id === id)?.nombre ?? "un vendedor";
+  const avisar = (m: MovConc, vid: string) =>
+    start(async () => {
+      const r = await asignarPagoAction(m.id, vid || null);
+      if (!r.ok) return toast(r.error, "error");
+      toast(vid ? `Listo: le avisamos a ${nombreDe(vid)} que identifique este pago` : "Se quitó el aviso", "success");
       router.refresh();
     });
   const pagar = (filaId: string) =>
@@ -68,8 +77,8 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
       toast("Factura marcada pagada con la fecha del abono", "success");
       router.refresh();
     });
-  const opciones: Ver[] = modo === "vendedor" ? ["libres", "vencidos", "mios", "todos"] : ["vencidos", "libres", "identificados", ...(movs.some((m) => m.previo) ? (["previos"] as Ver[]) : []), "todos"];
-  const nombre = { libres: "Por identificar", vencidos: "No identificados (+7 días)", mios: "Los míos", identificados: "Identificados", previos: "Antes del portal", todos: "Todos" };
+  const opciones: Ver[] = modo === "vendedor" ? [...(movs.some((m) => m.asignado_a === uid && !m.tomado_por) ? (["avisados"] as Ver[]) : []), "libres", "vencidos", "mios", "todos"] : ["vencidos", "libres", ...(movs.some((m) => m.asignado_a && !m.tomado_por) ? (["avisados"] as Ver[]) : []), "identificados", ...(movs.some((m) => m.previo) ? (["previos"] as Ver[]) : []), "todos"];
+  const nombre = { libres: "Por identificar", vencidos: "No identificados (+7 días)", mios: "Los míos", avisados: modo === "vendedor" ? "La jefa dice que son tuyos" : "Avisados al vendedor", identificados: "Identificados", previos: "Antes del portal", todos: "Todos" };
   const deshacerPrevio = (m: MovConc) =>
     start(async () => {
       if (!window.confirm("¿Deshacer? El pago vuelve a quedar sin identificar.")) return;
@@ -120,6 +129,18 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
               <span className="min-w-0 flex-1 text-sm">
                 <span className="text-slate-800">{m.descripcion || "(sin descripción)"}</span>
                 <span className="block text-xs text-slate-400">{m.banco} ···{(m.cuenta ?? "").slice(-4)}{m.referencia ? ` · Ref. ${m.referencia}` : ""}</span>
+                {!m.tomado_por && !m.previo && m.asignado_a && modo === "vendedor" && m.asignado_a === uid && (
+                  <span className="mt-1 mr-1 inline-block rounded-full bg-violet-600 px-2 py-0.5 text-xs font-bold text-white">La jefa de ventas dice que este pago es tuyo: identifícalo</span>
+                )}
+                {!m.tomado_por && !m.previo && modo !== "vendedor" && (puedeAvisar ? (
+                  <label className="mt-1 mr-1 inline-flex items-center gap-1 text-xs text-slate-600">
+                    {m.asignado_a ? <span className="rounded-full bg-violet-100 px-2 py-0.5 font-semibold text-violet-800">Avisado a</span> : "Avisar a:"}
+                    <select value={m.asignado_a ?? ""} disabled={pend} onChange={(e) => avisar(m, e.target.value)} className={`rounded-md border px-1.5 py-0.5 text-xs ${m.asignado_a ? "border-violet-300 bg-violet-50 font-semibold text-violet-900" : "border-slate-300"}`} aria-label="Avisar al vendedor">
+                      <option value="">{m.asignado_a ? "Quitar aviso" : "Elige al vendedor"}</option>
+                      {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+                    </select>
+                  </label>
+                ) : m.asignado_a ? <span className="mt-1 mr-1 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">Avisado a {nombreDe(m.asignado_a)}</span> : null)}
                 {!m.tomado_por && (
                   <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${rojo ? "bg-red-600 text-white" : dias <= 2 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                     {rojo ? `No identificado · venció hace ${Math.max(-dias, 1)} día(s): comisión −10%` : `Quedan ${dias} día(s) para identificarlo`}

@@ -37,6 +37,8 @@ export interface MovConc {
   previo?: boolean;
   previo_nota?: string | null;
   previo_por?: string | null;
+  /** La jefa de ventas avisó que el pago es de este vendedor (todavía lo tiene que identificar). */
+  asignado_a?: string | null;
   facturas: FacturaConc[];
 }
 
@@ -53,7 +55,8 @@ export async function cargarMovimientos(supabase: SupabaseClient, opts: { concil
   };
   const base = "id, conciliacion_id, banco, cuenta, moneda, fecha, descripcion, referencia, monto, tomado_por, tomado_nombre, tomado_at, created_at";
   // Sin la actualizacion 0077 todavia no hay plazo ni identificacion a nombre de otro.
-  let r = await armar(`${base}, tardio, tomado_para, vendedor_id, previo, previo_nota, previo_por`);
+  let r = await armar(`${base}, tardio, tomado_para, vendedor_id, previo, previo_nota, previo_por, asignado_a`);
+  if (r.error && /asignado_a/.test(r.error.message)) r = await armar(`${base}, tardio, tomado_para, vendedor_id, previo, previo_nota, previo_por`);
   if (r.error && /previo/.test(r.error.message)) r = await armar(`${base}, tardio, tomado_para, vendedor_id`);
   if (r.error && /tardio|tomado_para|vendedor_id/.test(r.error.message)) r = await armar(base);
   const { error } = r;
@@ -75,7 +78,7 @@ export async function cargarMovimientos(supabase: SupabaseClient, opts: { concil
     }
   }
   return {
-    movs: data.map((m) => ({ ...(m as unknown as Omit<MovConc, "monto" | "facturas" | "tardio" | "tomado_para" | "vendedor_id">), tardio: !!m.tardio, tomado_para: (m.tomado_para as string | null) ?? null, previo: !!m.previo, previo_nota: (m.previo_nota as string | null) ?? null, vendedor_id: (m.vendedor_id as string | null) ?? (m.tomado_para ? null : (m.tomado_por as string | null)), monto: Number(m.monto), facturas: facts.get(m.id as string) ?? [] })),
+    movs: data.map((m) => ({ ...(m as unknown as Omit<MovConc, "monto" | "facturas" | "tardio" | "tomado_para" | "vendedor_id">), tardio: !!m.tardio, tomado_para: (m.tomado_para as string | null) ?? null, previo: !!m.previo, previo_nota: (m.previo_nota as string | null) ?? null, asignado_a: (m.asignado_a as string | null) ?? null, vendedor_id: (m.vendedor_id as string | null) ?? (m.tomado_para ? null : (m.tomado_por as string | null)), monto: Number(m.monto), facturas: facts.get(m.id as string) ?? [] })),
     error: null,
   };
 }

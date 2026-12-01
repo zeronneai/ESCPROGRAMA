@@ -12,6 +12,7 @@ import { AvisoConciliacion } from "@/components/finanzas/aviso-conciliacion";
 import { AvisoMetaProspeccion } from "@/components/prospeccion/aviso-meta";
 import { AvisoIncidenciasIso } from "@/components/incidencias/aviso-iso";
 import { AvisoEstadosCuenta } from "@/components/finanzas/aviso-estados-cuenta";
+import { AvisoPagosVendedor } from "@/components/finanzas/aviso-pagos-vendedor";
 import { RIESGO_ROLES } from "@/lib/riesgos";
 import { CATALOGO, CATALOGO_VISIBLE } from "@/lib/marca";
 import { AddCustomerButton } from "@/components/customers";
@@ -247,6 +248,7 @@ export default async function PortalLayout({ children }: { children: React.React
       {(user.rol === "gerente" || user.rol === "ceo") && <AvisoConciliacion destino="/finanzas/conciliaciones" />}
       {user.rol === "vendedor" && <AvisoMetaProspeccion />}
       {user.rol === "coordinador_iso" && <AvisoIncidenciasIso />}
+      {(user.rol === "vendedor" || user.rol === "jefe_ventas") && <AvisoPagosVendedor uid={user.id} />}
       <main className="pb-safe-nav mx-auto max-w-6xl px-4 pt-5 sm:pt-6">{children}</main>
       <HelpChat rol={user.rol} nombre={user.nombre} />
       <Suspense fallback={null}>
