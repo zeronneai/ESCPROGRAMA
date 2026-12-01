@@ -6,6 +6,8 @@
 --  * A quien la tiene repetida ya no le sale "por entregar".
 --  * Al identificar un pago con una factura de antes de noviembre: si ese folio ya esta en el portal a
 --    nombre de otro vendedor, ya no se crea otra copia (avisa de quien es).
+--  * Nadie puede subir o capturar dos veces la misma factura (mismo folio), sea de su bitacora o de otro:
+--    avisa de quien es. Las repetidas que ya existan se listan al final para limpiarlas.
 -- Como aplicarlo: pega este archivo COMPLETO en SQL Editor y presiona Run.
 -- =============================================================================
 begin;
@@ -73,4 +75,36 @@ end $$;
 revoke all on function public.venta_anterior_crear(text, numeric, public.currency, date) from public, anon;
 grant execute on function public.venta_anterior_crear(text, numeric, public.currency, date) to authenticated;
 
+-- Un folio de factura solo puede estar una vez en el portal (ventas no canceladas).
+create or replace function public.ventas_folio_unico_trg() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_quien text;
+begin
+  if new.tipo <> 'venta' or new.cancelada_at is not null or coalesce(public.folio_norm(new.factura), '') = '' then return new; end if;
+  if TG_OP = 'UPDATE' and public.folio_norm(new.factura) = public.folio_norm(old.factura) and old.cancelada_at is null then return new; end if;
+  select coalesce(p.nombre, 'otro vendedor') into v_quien
+    from public.ventas v left join public.profiles p on p.id = v.vendedor_id
+   where v.id <> new.id and v.tipo = 'venta' and v.cancelada_at is null
+     and public.folio_norm(v.factura) = public.folio_norm(new.factura)
+   limit 1;
+  if v_quien is not null then
+    raise exception 'La factura % ya esta en el portal (de %). No se puede subir dos veces.', new.factura, v_quien;
+  end if;
+  return new;
+end $$;
+revoke all on function public.ventas_folio_unico_trg() from public, anon, authenticated;
+drop trigger if exists ventas_folio_unico on public.ventas;
+create trigger ventas_folio_unico before insert or update of factura, cancelada_at, tipo on public.ventas
+  for each row execute function public.ventas_folio_unico_trg();
+
 commit;
+
+-- Facturas que ya estaban repetidas (para limpiarlas): folio, a nombre de quien y si ya se entrego.
+select v.factura, p.nombre as vendedor, v.fecha, v.monto, v.origen,
+       coalesce((select r.estado from public.factura_recepcion r where r.venta_id = v.id and r.estado <> 'rechazada' limit 1), 'sin entregar') as recepcion
+  from public.ventas v join public.profiles p on p.id = v.vendedor_id
+ where v.tipo = 'venta' and v.cancelada_at is null and v.factura is not null
+   and public.folio_norm(v.factura) in (select public.folio_norm(x.factura) from public.ventas x
+                                         where x.tipo = 'venta' and x.cancelada_at is null and x.factura is not null
+                                         group by public.folio_norm(x.factura) having count(*) > 1)
+ order by public.folio_norm(v.factura), v.created_at;
