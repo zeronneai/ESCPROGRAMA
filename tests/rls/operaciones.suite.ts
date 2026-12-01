@@ -136,6 +136,12 @@ export function operacionesSuite() {
       // Inventario al momento: jefa y comprador si; vendedor no
       expect((await q(A("jefa"), "select count(*)::int n from public.inventario_actual(array['ESC-X'])")).rows[0].n).toBe(1);
       expect(await failure(q(w.seller1, "select * from public.inventario_actual(array['ESC-X'])"))).toMatch(/Sin permiso/);
+      // Corregir el inventario a mano: queda lo contado; borrar el conteo vuelve al kardex
+      expect(await failure(q(w.seller1, "select public.inventario_conteo_guardar('ESC-X', 5)"))).toMatch(/comprador o la jefa/);
+      await q(w.buyer1, "select public.inventario_conteo_guardar('esc-x', 25)");
+      expect((await q(A("jefa"), "select existencia::float e, contado_por from public.inventario_actual(array['ESC-X'])")).rows[0].e).toBe(25);
+      await q(w.buyer1, "select public.inventario_conteo_guardar('ESC-X', null)");
+      expect((await q(A("jefa"), "select existencia::float e from public.inventario_actual(array['ESC-X'])")).rows[0].e).toBe(0);
     });
 
     it("pedidos Pegatron: seccion de linea o sobrepedido; solo la jefa la cambia", async () => {

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
-import { hayInventarioPegatronAction, ligarPartePegatronAction, marcarArticuloPedidoAction } from "@/actions/pegatron";
+import { conteoInventarioAction, hayInventarioPegatronAction, ligarPartePegatronAction, marcarArticuloPedidoAction } from "@/actions/pegatron";
 import { toast } from "@/components/feedback-global";
 import { Button } from "@/components/ui";
 import type { InventarioPeg } from "@/lib/pegatron-inventario";
@@ -14,13 +14,24 @@ const fmt = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 3 
 const fecha = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
 
 /** Tabla: cuanto se acumula de cada articulo por pedir. El comprador pone cuanto hay en inventario o lo marca pedido. */
-export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, inventario }: { filas: FilaRecuento[]; comprador: boolean; /** Jefa o comprador: ligar el numero de parte con nuestros codigos. */ puedeLigar?: boolean; linea: boolean; /** Nuestros codigos ligados y cuanto hay al momento (corte de Microsip - lo facturado + lo recibido). */ inventario?: InventarioPeg | null }) {
+export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, inventario, resueltos = false }: { filas: FilaRecuento[]; comprador: boolean; /** Ya pedidos o del inventario (falta facturar): sin botones de pedir. */ resueltos?: boolean; /** Jefa o comprador: ligar el numero de parte con nuestros codigos. */ puedeLigar?: boolean; linea: boolean; /** Nuestros codigos ligados y cuanto hay al momento (corte de Microsip - lo facturado + lo recibido). */ inventario?: InventarioPeg | null }) {
   const router = useRouter();
   const { correr, es, alguno } = useOcupado();
   // Cuanto hay (lo escribe el comprador; si el sistema lo sabe, ya viene puesto).
   const [hay, setHay] = useState<Record<string, string>>({});
   const key = (f: FilaRecuento) => f.key;
   const [ligando, setLigando] = useState<Record<string, string | undefined>>({});
+  const [conteo, setConteo] = useState<{ clave: string; v: string } | null>(null);
+  const guardarConteo = (clave: string, quitar = false) =>
+    correr(`${clave}:conteo`, async () => {
+      const v = quitar ? null : Number(conteo?.v ?? "");
+      if (!quitar && !(v! >= 0 && conteo?.v !== "")) return void toast("Escribe cuántos hay", "error");
+      const r = await conteoInventarioAction(clave, v);
+      if (!r.ok) return void toast(r.error, "error");
+      toast(quitar ? `${clave}: vuelve a lo del kárdex` : `${clave}: inventario corregido a ${fmt(v!)}`, "success");
+      setConteo(null);
+      router.refresh();
+    });
   const ligar = (f: FilaRecuento) =>
     correr(`${key(f)}:ligar`, async () => {
       const r = await ligarPartePegatronAction(f.parte ?? f.articulo, ligando[key(f)] ?? "");
@@ -48,6 +59,7 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
       router.refresh();
     });
 
+  if (!filas.length && resueltos) return null;
   if (!filas.length) return <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">✓ No hay artículos por pedir en esta sección.</p>;
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -55,12 +67,12 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
         <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
           <tr>
             <th className="px-3 py-2 text-left">Artículo</th>
-            <th className="px-3 py-2 text-right">Total por pedir</th>
+            <th className="px-3 py-2 text-right">{resueltos ? "Cantidad" : "Total por pedir"}</th>
             {inventario && <th className="px-3 py-2 text-left">Nuestro código · inventario al momento</th>}
             <th className="px-3 py-2 text-left">Órdenes</th>
             <th className="px-3 py-2 text-left">Entrega más próxima</th>
-            {comprador && <th className="px-3 py-2 text-left">¿Cuántos hay?</th>}
-            {comprador && <th className="px-3 py-2" />}
+            {comprador && !resueltos && <th className="px-3 py-2 text-left">¿Cuántos hay?</th>}
+            {(comprador || resueltos) && <th className="px-3 py-2" />}
           </tr>
         </thead>
         <tbody>
@@ -108,10 +120,27 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                     ) : lig?.items.length ? (
                       <div className="space-y-0.5">
                         {lig.items.map((i) => (
-                          <p key={i.clave} className="flex items-baseline justify-between gap-2">
-                            <span className="min-w-0 truncate" title={i.nombre ?? ""}><span className="font-mono font-semibold text-slate-800">{i.clave}</span>{i.nombre ? <span className="text-slate-500"> · {i.nombre.slice(0, 32)}</span> : null}</span>
-                            <span className={`shrink-0 font-bold tabular-nums ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))}</span>
-                          </p>
+                          <div key={i.clave}>
+                            <p className="flex items-baseline justify-between gap-2">
+                              <span className="min-w-0 truncate" title={i.nombre ?? ""}><span className="font-mono font-semibold text-slate-800">{i.clave}</span>{i.nombre ? <span className="text-slate-500"> · {i.nombre.slice(0, 32)}</span> : null}</span>
+                              {conteo?.clave === i.clave ? (
+                                <span className="flex shrink-0 items-center gap-1">
+                                  <input autoFocus type="number" min={0} step="any" value={conteo.v} onChange={(e) => setConteo({ clave: i.clave, v: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") void guardarConteo(i.clave); if (e.key === "Escape") setConteo(null); }} className="w-16 rounded border border-brand-300 px-1.5 py-0.5 text-right text-xs" aria-label={`Inventario de ${i.clave}`} />
+                                  <Button type="button" className="px-2 py-0.5 text-[11px]" loading={es(`${i.clave}:conteo`)} onClick={() => void guardarConteo(i.clave)}>OK</Button>
+                                </span>
+                              ) : puedeLigar ? (
+                                <button type="button" title="Corregir cuánto hay" onClick={() => setConteo({ clave: i.clave, v: String(Math.max(0, i.existencia)) })} className={`shrink-0 rounded px-1 font-bold tabular-nums hover:bg-brand-50 hover:underline ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))} ✎</button>
+                              ) : (
+                                <span className={`shrink-0 font-bold tabular-nums ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))}</span>
+                              )}
+                            </p>
+                            {i.contado_at && (
+                              <p className="text-[10px] text-violet-700">
+                                Corregido a mano {new Date(i.contado_at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}{i.contado_por ? ` por ${i.contado_por}` : ""}
+                                {puedeLigar && <button type="button" onClick={() => void guardarConteo(i.clave, true)} className="ml-1 underline">volver al kárdex</button>}
+                              </p>
+                            )}
+                          </div>
                         ))}
                         {lig.items.length > 1 && <p className="flex justify-between border-t border-slate-100 pt-0.5 font-semibold"><span>Total</span><span className="tabular-nums">{fmt(totalInv!)}</span></p>}
                         <p className={`font-semibold ${totalInv! >= pide ? "text-green-700" : totalInv! > 0 ? "text-amber-700" : "text-red-700"}`}>{totalInv! >= pide ? "Sí alcanza" : totalInv! > 0 ? "No alcanza todo" : "Sin existencia"}</p>
@@ -129,7 +158,7 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                   {f.ocs.map((o) => <Link key={o.id} href={`/pedidos-pegatron/${o.id}`} className="mr-2 inline-block text-brand-700 underline">{o.po}</Link>)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums">{fecha(f.entrega)}</td>
-                {comprador && (
+                {comprador && !resueltos && (
                   <td className="whitespace-nowrap px-3 py-2">
                     <div className="flex items-center gap-1.5">
                       <input
@@ -152,7 +181,16 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                     {n > 0 && <p className={`mt-0.5 text-[11px] font-medium ${n >= pide ? "text-green-700" : "text-amber-700"}`}>{n >= pide ? "Alcanza: se surte todo" : `Faltan ${fmt(pide - n)} por pedir`}</p>}
                   </td>
                 )}
-                {comprador && (
+                {resueltos && (
+                  <td className="px-3 py-2 text-right">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {!!f.pedidos && <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-semibold text-brand-800">✓ Pedido{f.pedidos > 1 ? ` (${f.pedidos})` : ""}</span>}
+                      {!!f.deInventario && <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800">✓ Del inventario{f.deInventario > 1 ? ` (${f.deInventario})` : ""}</span>}
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">Falta facturar</span>
+                    </div>
+                  </td>
+                )}
+                {comprador && !resueltos && (
                   <td className="px-3 py-2 text-right">
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button type="button" variant="secondary" loading={es(`${k}:hay`)} disabled={alguno && !es(`${k}:hay`)} onClick={() => void surtir(f, pide)} className="border-green-300 bg-green-50 text-green-800 hover:bg-green-100">

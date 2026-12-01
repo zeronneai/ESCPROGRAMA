@@ -20,6 +20,7 @@ export interface LineaRecuento {
   unidad: string | null;
   entrega?: string | null;
   pedido_at: string | null;
+  de_inventario?: boolean;
   /** Lo que ya hay en inventario para este renglon (si no alcanza, se pide lo demas). */
   inventario_cantidad?: number | string | null;
   /** Numero de parte de Pegatron (junta los renglones aunque el texto venga distinto). */
@@ -41,19 +42,23 @@ export interface FilaRecuento {
   lineas: string[];
   /** Lo que ya se aparto del inventario (renglones que no alcanzaron). */
   apartado: number;
+  /** Solo en resueltos: renglones pedidos y surtidos del inventario. */
+  pedidos?: number;
+  deInventario?: number;
 }
 
 /** Agrupa los renglones pendientes por articulo (por clave si la tiene, si no por el texto). */
-export function recuentoPorArticulo(lineas: LineaRecuento[]): FilaRecuento[] {
+/** resueltos: los ya pedidos o surtidos del inventario (siguen a la vista hasta que se facture la orden). */
+export function recuentoPorArticulo(lineas: LineaRecuento[], resueltos = false): FilaRecuento[] {
   const mapa = new Map<string, FilaRecuento>();
   for (const l of lineas) {
-    if (l.pedido_at) continue;
+    if (!!l.pedido_at !== resueltos) continue;
     const clave = claveDeArticulo(l.articulo_esc);
     const parte = parteNorm(l.numero_parte);
     const key = parte ? `P:${parte}` : clave ?? norm(l.articulo_esc);
     const f = mapa.get(key) ?? { key, parte: l.numero_parte?.trim() || null, clave, articulo: l.articulo_esc, cantidades: [], ocs: [], entrega: null, lineas: [], apartado: 0 };
     const u = (l.unidad ?? "").trim().toUpperCase() || "PZA";
-    const hay = Math.min(Number(l.inventario_cantidad ?? 0), Number(l.cantidad));
+    const hay = resueltos ? 0 : Math.min(Number(l.inventario_cantidad ?? 0), Number(l.cantidad));
     const falta = Number(l.cantidad) - hay;
     f.apartado += hay;
     const c = f.cantidades.find((x) => x.unidad === u);
@@ -62,6 +67,10 @@ export function recuentoPorArticulo(lineas: LineaRecuento[]): FilaRecuento[] {
     if (!f.ocs.some((o) => o.id === l.oc_id)) f.ocs.push({ id: l.oc_id, po: l.po });
     if (l.entrega && (!f.entrega || l.entrega < f.entrega)) f.entrega = l.entrega;
     f.lineas.push(l.id);
+    if (resueltos) {
+      if (l.de_inventario) f.deInventario = (f.deInventario ?? 0) + 1;
+      else f.pedidos = (f.pedidos ?? 0) + 1;
+    }
     mapa.set(key, f);
   }
   return [...mapa.values()].sort((a, b) => (a.entrega ?? "9999").localeCompare(b.entrega ?? "9999") || a.articulo.localeCompare(b.articulo));

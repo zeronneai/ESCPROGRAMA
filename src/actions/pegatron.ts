@@ -163,3 +163,15 @@ export async function ligarPartePegatronAction(parte: string, claves: string): P
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true };
 }
+
+/** Comprador o jefa: corregir a mano cuanto hay de un codigo (null = volver a lo del kardex). */
+export async function conteoInventarioAction(clave: string, existencia: number | null): Promise<Result> {
+  const u = await requireUser();
+  if (u.rol !== "comprador" && u.rol !== "jefe_ventas") return { ok: false, error: "Solo el comprador o la jefa de ventas corrigen el inventario." };
+  if (existencia != null && !(existencia >= 0)) return { ok: false, error: "Pon cuántos hay (0 o más)." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("inventario_conteo_guardar", { p_clave: clave, p_existencia: existencia });
+  if (error) return { ok: false, error: /inventario_conteo_guardar/.test(error.message) ? "Falta correr la actualización 0118 en la base." : sinTablas(error.message) };
+  revalidatePath("/pedidos-pegatron", "layout");
+  return { ok: true };
+}

@@ -31,12 +31,15 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
   const ocs = todas.filter((o) => o.tipo === seccion);
   const filas = ocs.filter((o) => (ver === "todas" ? true : ver === "pedidas" ? o.pend === 0 : o.pend > 0));
   const jefa = u.rol === "jefe_ventas";
-  const recuento = recuentoPorArticulo(ocs.flatMap((o) => o.pegatron_oc_lineas.map((l) => ({ ...l, po: o.po_numero, oc_id: o.id }))));
+  const renglones = ocs.flatMap((o) => o.pegatron_oc_lineas.map((l) => ({ ...l, po: o.po_numero, oc_id: o.id })));
+  const recuento = recuentoPorArticulo(renglones);
+  // Ya pedidos o surtidos del inventario: siguen a la vista hasta que se facture su orden.
+  const resueltos = recuentoPorArticulo(renglones.filter((l) => !facturas.get(l.oc_id)?.length), true);
   // Cuanto hay al momento de nuestros codigos ligados a cada numero de parte (lo ve el comprador y la jefa).
   let inventario: InventarioPeg | null = null;
-  if (recuento.length) {
+  if (recuento.length || resueltos.length) {
     try {
-      inventario = await inventarioPegatron(supabase, recuento);
+      inventario = await inventarioPegatron(supabase, [...recuento, ...resueltos]);
     } catch {
       inventario = null;
     }
@@ -71,6 +74,13 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
         <p className="text-xs text-slate-500">Lo que falta por pedir sumado entre todas las órdenes{seccion === "linea" ? ". Lo que trae clave ESC- también aparece en Planeación de compras." : "."}</p>
         <RecuentoPegatron filas={recuento} comprador={u.rol === "comprador"} puedeLigar={u.rol === "comprador" || u.rol === "jefe_ventas"} linea={seccion === "linea"} inventario={inventario} />
       </section>
+      {resueltos.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold">Ya pedidos o del inventario · falta facturar</h2>
+          <p className="text-xs text-slate-500">Siguen aquí hasta que se suba la factura de su orden. El inventario no se descuenta hasta que se factura.</p>
+          <RecuentoPegatron filas={resueltos} resueltos comprador={u.rol === "comprador"} puedeLigar={u.rol === "comprador" || u.rol === "jefe_ventas"} linea={seccion === "linea"} inventario={inventario} />
+        </section>
+      )}
 
       <h2 className="pt-2 text-base font-semibold">Órdenes</h2>
       <div className="flex flex-wrap gap-2">
