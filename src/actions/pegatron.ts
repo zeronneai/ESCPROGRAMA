@@ -121,7 +121,7 @@ export async function articuloEscAction(lineaId: string, articulo: string): Prom
 }
 
 /** El comprador: hay en inventario (se surte del almacen y ya no sale por pedir), o quitarlo. */
-export async function hayInventarioPegatronAction(lineas: string[], si: boolean, cantidad?: number | null): Promise<Result<{ surtido: number; falta: number }>> {
+export async function hayInventarioPegatronAction(lineas: string[], si: boolean, cantidad?: number | null, /** Nuestro codigo (si es uno solo): lo contado tambien corrige el inventario del sistema. */ clave?: string | null): Promise<Result<{ surtido: number; falta: number }>> {
   const u = await requireUser();
   if (u.rol !== "comprador") return { ok: false, error: "Solo el comprador marca lo que hay en inventario." };
   const ids = z.array(uuid).min(1).max(500).safeParse(lineas);
@@ -148,6 +148,9 @@ export async function hayInventarioPegatronAction(lineas: string[], si: boolean,
     resto -= toca;
     surtido += toca;
   }
+  // Lo que se conto es el inventario real de ese codigo: se guarda tambien como inventario del sistema
+  // (asi "hay al momento" y "hay X en inventario" dicen lo mismo).
+  if (si && cantidad != null && clave?.trim()) await supabase.rpc("inventario_conteo_guardar", { p_clave: clave.trim(), p_existencia: cantidad });
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true, surtido, falta: Math.max(0, total - surtido) };
 }

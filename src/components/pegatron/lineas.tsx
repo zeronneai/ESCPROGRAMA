@@ -48,7 +48,8 @@ export function LineasPegatron({ lineas, rol, inv }: { lineas: LineaPeg[]; rol: 
     if (!l.de_inventario && !(v > 0)) return setError(`Escribe cuántos hay de ${l.articulo_esc}.`);
     setBusy(l.id);
     setError(null);
-    const r = await hayInventarioPegatronAction([l.id], !l.de_inventario, l.de_inventario ? null : v);
+    const cl = inv?.[l.id]?.claves ?? [];
+    const r = await hayInventarioPegatronAction([l.id], !l.de_inventario, l.de_inventario ? null : v, cl.length === 1 ? cl[0] : null);
     setBusy(null);
     if (!r.ok) setError(r.error);
     else router.refresh();

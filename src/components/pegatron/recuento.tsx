@@ -58,7 +58,8 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
     correr(`${key(f)}:hay`, async () => {
       const v = Number(hay[key(f)] ?? "");
       if (!(v > 0)) return void toast(`Escribe cuántos hay de ${f.articulo}`, "error");
-      const r = await hayInventarioPegatronAction(f.lineas, true, v);
+      const cl = inventario?.[key(f)]?.claves ?? [];
+      const r = await hayInventarioPegatronAction(f.lineas, true, v, cl.length === 1 ? cl[0] : null);
       if (!r.ok) return void toast(r.error, "error");
       toast(r.falta > 0 ? `${f.articulo}: se surten ${fmt(r.surtido)} del inventario y faltan ${fmt(r.falta)} por pedir` : `${f.articulo}: se surte todo del inventario (${fmt(Math.min(v, pide))})`, "success");
       setHay((h) => ({ ...h, [key(f)]: "" }));
