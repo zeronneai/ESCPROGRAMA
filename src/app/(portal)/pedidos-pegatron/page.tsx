@@ -2,7 +2,8 @@ import { FechasOc, entregaMasProxima } from "@/components/pegatron/fechas-oc";
 import Link from "next/link";
 import { Alert, Card, EmptyState, FilterChip, PageHeader } from "@/components/ui";
 import { requireRoles } from "@/lib/auth/sales";
-import { RecuentoPegatron } from "@/components/pegatron/recuento";
+import { RecuentoPegatron, type InventarioPeg } from "@/components/pegatron/recuento";
+import { cargarPlaneacion } from "@/lib/planeacion-server";
 import { recuentoPorArticulo } from "@/lib/pegatron-recuento";
 import { facturasPorOc, fechaCorta } from "@/lib/pegatron-facturas";
 import { createClient } from "@/lib/supabase/server";
@@ -28,6 +29,17 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
   const filas = ocs.filter((o) => (ver === "todas" ? true : ver === "pedidas" ? o.pend === 0 : o.pend > 0));
   const jefa = u.rol === "jefe_ventas";
   const recuento = recuentoPorArticulo(ocs.flatMap((o) => o.pegatron_oc_lineas.map((l) => ({ ...l, po: o.po_numero, oc_id: o.id }))));
+  // Comprador: cuanto hay al momento de cada articulo con clave ESC (de la planeacion de compras).
+  let inventario: InventarioPeg | null = null;
+  if (u.rol === "comprador" && recuento.length) {
+    try {
+      const plan = await cargarPlaneacion(supabase);
+      const claves = new Set(recuento.map((f) => f.clave).filter(Boolean));
+      inventario = Object.fromEntries(plan.articulos.filter((a) => claves.has(a.clave)).map((a) => [a.clave, { existencia: a.existencia, um: a.um }]));
+    } catch {
+      inventario = {};
+    }
+  }
   const pendDe = (t: string) => todas.filter((o) => o.tipo === t).reduce((a, o) => a + o.pend, 0);
   const href = (patch: Record<string, string>) => `/pedidos-pegatron?${new URLSearchParams({ seccion, ver, ...patch })}`;
   return (
@@ -56,7 +68,7 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
       <section className="space-y-2">
         <h2 className="text-base font-semibold">Recuento por artículo ({seccion === "linea" ? "de línea" : "sobrepedido"})</h2>
         <p className="text-xs text-slate-500">Lo que falta por pedir sumado entre todas las órdenes{seccion === "linea" ? ". Lo que trae clave ESC- también aparece en Planeación de compras." : "."}</p>
-        <RecuentoPegatron filas={recuento} comprador={u.rol === "comprador"} linea={seccion === "linea"} />
+        <RecuentoPegatron filas={recuento} comprador={u.rol === "comprador"} linea={seccion === "linea"} inventario={inventario} />
       </section>
 
       <h2 className="pt-2 text-base font-semibold">Órdenes</h2>

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTransition } from "react";
-import { marcarArticuloPedidoAction } from "@/actions/pegatron";
+import { hayInventarioPegatronAction, marcarArticuloPedidoAction } from "@/actions/pegatron";
 import { toast } from "@/components/feedback-global";
 import { Button } from "@/components/ui";
 import type { FilaRecuento } from "@/lib/pegatron-recuento";
@@ -12,7 +12,9 @@ const fmt = (n: number) => n.toLocaleString("es-MX", { maximumFractionDigits: 3 
 const fecha = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
 
 /** Tabla: cuanto se acumula de cada articulo por pedir. El comprador lo marca pedido de un jalon. */
-export function RecuentoPegatron({ filas, comprador, linea }: { filas: FilaRecuento[]; comprador: boolean; linea: boolean }) {
+export type InventarioPeg = Record<string, { existencia: number; um: string | null }>;
+
+export function RecuentoPegatron({ filas, comprador, linea, inventario }: { filas: FilaRecuento[]; comprador: boolean; linea: boolean; /** Existencia al momento por clave (corte de Microsip - lo vendido + lo recibido). */ inventario?: InventarioPeg | null }) {
   const router = useRouter();
   const [pend, start] = useTransition();
   function pedir(f: FilaRecuento) {
@@ -20,6 +22,14 @@ export function RecuentoPegatron({ filas, comprador, linea }: { filas: FilaRecue
       const r = await marcarArticuloPedidoAction(f.lineas);
       if (!r.ok) return toast(r.error, "error");
       toast(`Marcado como pedido: ${f.articulo} (${f.lineas.length} renglón${f.lineas.length > 1 ? "es" : ""})`, "success");
+      router.refresh();
+    });
+  }
+  function hay(f: FilaRecuento) {
+    start(async () => {
+      const r = await hayInventarioPegatronAction(f.lineas, true);
+      if (!r.ok) return toast(r.error, "error");
+      toast(`Se surte del inventario: ${f.articulo}`, "success");
       router.refresh();
     });
   }
@@ -31,6 +41,7 @@ export function RecuentoPegatron({ filas, comprador, linea }: { filas: FilaRecue
           <tr>
             <th className="px-3 py-2 text-left">Artículo</th>
             <th className="px-3 py-2 text-right">Total por pedir</th>
+            {inventario && <th className="px-3 py-2 text-right">Inventario al momento</th>}
             <th className="px-3 py-2 text-left">Órdenes</th>
             <th className="px-3 py-2 text-left">Entrega más próxima</th>
             {comprador && <th className="px-3 py-2" />}
@@ -46,13 +57,33 @@ export function RecuentoPegatron({ filas, comprador, linea }: { filas: FilaRecue
               <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-brand-800">
                 {f.cantidades.map((c) => <span key={c.unidad} className="block">{fmt(c.total)} <span className="text-xs font-medium text-slate-500">{c.unidad}</span></span>)}
               </td>
+              {inventario && (() => {
+                const inv = f.clave ? inventario[f.clave] : undefined;
+                const pide = f.cantidades.reduce((a, c) => a + c.total, 0);
+                return (
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                    {inv ? (
+                      <>
+                        <span className={`font-bold ${inv.existencia >= pide ? "text-green-700" : inv.existencia > 0 ? "text-amber-700" : "text-red-700"}`}>{fmt(inv.existencia)}</span>
+                        {inv.um && <span className="ml-1 text-xs text-slate-500">{inv.um.toLowerCase()}</span>}
+                        <span className={`block text-[11px] font-semibold ${inv.existencia >= pide ? "text-green-700" : inv.existencia > 0 ? "text-amber-700" : "text-red-700"}`}>{inv.existencia >= pide ? "Sí alcanza" : inv.existencia > 0 ? "No alcanza todo" : "Sin existencia"}</span>
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-400" title="Este artículo no está en la planeación de compras: revísalo en el almacén">Revisar en almacén</span>
+                    )}
+                  </td>
+                );
+              })()}
               <td className="px-3 py-2 text-xs">
                 {f.ocs.map((o) => <Link key={o.id} href={`/pedidos-pegatron/${o.id}`} className="mr-2 inline-block text-brand-700 underline">{o.po}</Link>)}
               </td>
               <td className="whitespace-nowrap px-3 py-2 tabular-nums">{fecha(f.entrega)}</td>
               {comprador && (
                 <td className="px-3 py-2 text-right">
-                  <Button type="button" variant="secondary" loading={pend} onClick={() => pedir(f)}>Ya lo pedí</Button>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" disabled={pend} onClick={() => hay(f)} className="rounded-md border border-green-300 bg-green-50 px-3 py-1.5 text-sm font-semibold text-green-800 hover:bg-green-100 disabled:opacity-50" title="Se surte con lo que hay en el almacén: ya no sale por pedir">Hay en inventario</button>
+                    <Button type="button" variant="secondary" loading={pend} onClick={() => pedir(f)}>Ya lo pedí</Button>
+                  </div>
                 </td>
               )}
             </tr>

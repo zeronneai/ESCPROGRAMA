@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { articuloEscAction, marcarPedidoPegatronAction } from "@/actions/pegatron";
+import { articuloEscAction, hayInventarioPegatronAction, marcarPedidoPegatronAction } from "@/actions/pegatron";
 
 export type LineaPeg = {
   id: string; item: string | null; numero_parte: string | null; descripcion: string; cantidad: number | string; unidad: string | null;
-  entrega: string | null; articulo_esc: string; pedido_at: string | null; pedido_nombre: string | null;
+  entrega: string | null; articulo_esc: string; pedido_at: string | null; pedido_nombre: string | null; de_inventario?: boolean;
 };
 
 const fmt = (n: number | string) => Number(n).toLocaleString("es-MX", { maximumFractionDigits: 3 });
@@ -25,6 +25,14 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
     setBusy(l.id);
     setError(null);
     const r = await marcarPedidoPegatronAction(l.id, !l.pedido_at);
+    setBusy(null);
+    if (!r.ok) setError(r.error);
+    else router.refresh();
+  }
+  async function inventario(l: LineaPeg) {
+    setBusy(l.id);
+    setError(null);
+    const r = await hayInventarioPegatronAction([l.id], !l.de_inventario);
     setBusy(null);
     if (!r.ok) setError(r.error);
     else router.refresh();
@@ -73,13 +81,23 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className={`text-sm font-medium ${pedido ? "text-green-800" : "text-amber-800"}`}>
-                {pedido ? `✓ Pedido ${fecha(l.pedido_at)}${l.pedido_nombre ? ` por ${l.pedido_nombre}` : ""}` : "Por pedir"}
+                {pedido ? `✓ ${l.de_inventario ? "Hay en inventario (se surte del almacén)" : "Pedido"} ${fecha(l.pedido_at)}${l.pedido_nombre ? ` por ${l.pedido_nombre}` : ""}` : "Por pedir"}
               </span>
               {comprador && (
+                <div className="flex flex-wrap gap-2">
+                {(!pedido || l.de_inventario) && (
+                  <button type="button" disabled={busy === l.id} onClick={() => void inventario(l)}
+                    className="rounded-md border border-green-300 bg-white px-4 py-2 text-sm font-semibold text-green-800 transition hover:bg-green-50 disabled:opacity-50">
+                    {l.de_inventario ? "Quitar \"hay en inventario\"" : "Hay en inventario"}
+                  </button>
+                )}
+                {!l.de_inventario && (
                 <button type="button" disabled={busy === l.id} onClick={() => void marcar(l)}
                   className={`rounded-md px-4 py-2 text-sm font-semibold transition disabled:opacity-50 ${pedido ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" : "bg-green-600 text-white hover:bg-green-700"}`}>
                   {busy === l.id ? "Guardando..." : pedido ? "Quitar pedido" : "Marcar como pedido"}
                 </button>
+                )}
+                </div>
               )}
             </div>
           </div>

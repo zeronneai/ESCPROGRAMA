@@ -117,6 +117,12 @@ export function operacionesSuite() {
       expect(await notif(people.jefa.id, "pegatron_pedido", id)).toBe(1);
       expect((await q(A("jefa"), "update public.pegatron_oc_lineas set articulo_esc='otro' where id=$1", [ls[0].id])).rowCount).toBe(0);
       expect((await q(A("jefa"), "select pedido_nombre from public.pegatron_oc_lineas where id=$1", [ls[0].id])).rows[0].pedido_nombre).toBeTruthy();
+      // Hay en inventario: se resuelve sin pedirlo; ya lo pedi lo regresa a pedido
+      expect(await failure(q(A("jefa"), "select public.pegatron_inventario($1, true)", [ls[1].id]))).toMatch(/comprador/);
+      await q(w.buyer1, "select public.pegatron_inventario($1, true)", [ls[1].id]);
+      expect((await q(w.buyer1, "select de_inventario, pedido_at is not null as resuelto from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0]).toEqual({ de_inventario: true, resuelto: true });
+      await q(w.buyer1, "select public.pegatron_pedido($1, true)", [ls[1].id]);
+      expect((await q(w.buyer1, "select de_inventario from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0].de_inventario).toBe(false);
     });
 
     it("pedidos Pegatron: seccion de linea o sobrepedido; solo la jefa la cambia", async () => {

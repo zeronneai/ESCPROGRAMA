@@ -119,3 +119,18 @@ export async function articuloEscAction(lineaId: string, articulo: string): Prom
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true };
 }
+
+/** El comprador: hay en inventario (se surte del almacen y ya no sale por pedir), o quitarlo. */
+export async function hayInventarioPegatronAction(lineas: string[], si: boolean): Promise<Result> {
+  const u = await requireUser();
+  if (u.rol !== "comprador") return { ok: false, error: "Solo el comprador marca lo que hay en inventario." };
+  const ids = z.array(uuid).min(1).max(500).safeParse(lineas);
+  if (!ids.success) return { ok: false, error: "Renglones inválidos" };
+  const supabase = await createClient();
+  for (const id of ids.data) {
+    const { error } = await supabase.rpc("pegatron_inventario", { p_linea: id, p_si: si });
+    if (error) return { ok: false, error: /pegatron_inventario/.test(error.message) ? "Falta correr la actualización 0113 en la base." : sinTablas(error.message) };
+  }
+  revalidatePath("/pedidos-pegatron", "layout");
+  return { ok: true };
+}
