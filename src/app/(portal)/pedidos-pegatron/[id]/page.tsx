@@ -2,6 +2,8 @@ import { FechasOc, entregaMasProxima } from "@/components/pegatron/fechas-oc";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LineasPegatron, type LineaPeg } from "@/components/pegatron/lineas";
+import { inventarioPegatron } from "@/lib/pegatron-inventario";
+import { claveDeArticulo } from "@/lib/pegatron-recuento";
 import { TipoPegatron } from "@/components/pegatron/tipo-switch";
 import { Card, PageHeader } from "@/components/ui";
 import { requireRoles } from "@/lib/auth/sales";
@@ -22,6 +24,8 @@ export default async function OcPegatronPage({ params }: { params: Promise<{ id:
   if (!o) notFound();
   const lineas = ((o.pegatron_oc_lineas ?? []) as (LineaPeg & { posicion: number })[]).sort((a, b) => a.posicion - b.posicion);
   const pend = lineas.filter((l) => !l.pedido_at).length;
+  // Nuestros codigos ligados a cada numero de parte y cuanto hay al momento.
+  const inv = await inventarioPegatron(supabase, lineas.map((l) => ({ key: l.id, parte: l.numero_parte, articulo: l.articulo_esc, clave: claveDeArticulo(l.articulo_esc) }))).catch(() => null);
   const pdf = await signedUrl(supabase, "pegatron", o.archivo_path, null);
   const facts = (await facturasPorOc(supabase)).get(o.id) ?? [];
   return (
@@ -52,7 +56,7 @@ export default async function OcPegatronPage({ params }: { params: Promise<{ id:
         ))}
         {!facts.length && <p className="text-xs text-slate-500">Cuando suban la factura con esta orden de compra (P/O {o.po_numero}), aquí sale el folio.</p>}
       </Card>
-      <LineasPegatron lineas={lineas} rol={u.rol} />
+      <LineasPegatron lineas={lineas} rol={u.rol} inv={inv} />
     </div>
   );
 }

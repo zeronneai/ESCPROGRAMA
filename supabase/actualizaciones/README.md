@@ -126,6 +126,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 109 | `0114_pegatron_inventario_cantidad.sql` | **Pegatron: cuántos hay en inventario**: el comprador pone la cantidad; si no alcanza, solo queda por pedir lo que falta. |
 | 110 | `0115_factura_entregada_una_vez.sql` | **Una factura se entrega una sola vez**: si el folio ya se entregó (aunque esté repetido en otra bitácora) no se puede volver a entregar ni sale por entregar; las facturas de antes de noviembre no se duplican a nombre de otro. |
 | 111 | `0116_pegatron_inventario_contado.sql` | **Pegatron: cuántos hay de verdad**: guarda lo contado en el almacén aunque sea más de lo que pide la orden. |
+| 112 | `0117_pegatron_codigos_inventario.sql` | **Pegatron: ligar número de parte con nuestros códigos**: inventario al momento de todo el kárdex; la jefa y el comprador ligan cada parte una vez y queda guardado. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

@@ -8,6 +8,9 @@ export function claveDeArticulo(texto: string): string | null {
   return m ? m[0].toUpperCase().replace(/[.,;:]+$/, "") : null;
 }
 
+/** Numero de parte de Pegatron sin espacios ni guiones (48E1 - 009B000 = 48E1-009B000). */
+export const parteNorm = (p: string | null | undefined) => (p ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 
 export interface LineaRecuento {
@@ -19,11 +22,17 @@ export interface LineaRecuento {
   pedido_at: string | null;
   /** Lo que ya hay en inventario para este renglon (si no alcanza, se pide lo demas). */
   inventario_cantidad?: number | string | null;
+  /** Numero de parte de Pegatron (junta los renglones aunque el texto venga distinto). */
+  numero_parte?: string | null;
   po: string;
   oc_id: string;
 }
 
 export interface FilaRecuento {
+  /** Llave del renglon: numero de parte (normalizado), si no la clave ESC, si no el texto. */
+  key: string;
+  /** Numero de parte de Pegatron tal como viene (si trae). */
+  parte: string | null;
   clave: string | null;
   articulo: string;
   cantidades: { unidad: string; total: number }[];
@@ -40,8 +49,9 @@ export function recuentoPorArticulo(lineas: LineaRecuento[]): FilaRecuento[] {
   for (const l of lineas) {
     if (l.pedido_at) continue;
     const clave = claveDeArticulo(l.articulo_esc);
-    const key = clave ?? norm(l.articulo_esc);
-    const f = mapa.get(key) ?? { clave, articulo: l.articulo_esc, cantidades: [], ocs: [], entrega: null, lineas: [], apartado: 0 };
+    const parte = parteNorm(l.numero_parte);
+    const key = parte ? `P:${parte}` : clave ?? norm(l.articulo_esc);
+    const f = mapa.get(key) ?? { key, parte: l.numero_parte?.trim() || null, clave, articulo: l.articulo_esc, cantidades: [], ocs: [], entrega: null, lineas: [], apartado: 0 };
     const u = (l.unidad ?? "").trim().toUpperCase() || "PZA";
     const hay = Math.min(Number(l.inventario_cantidad ?? 0), Number(l.cantidad));
     const falta = Number(l.cantidad) - hay;

@@ -129,6 +129,13 @@ export function operacionesSuite() {
       expect((await q(w.buyer1, "select de_inventario, pedido_at is not null as resuelto, inventario_cantidad::float s, inventario_contado::float c from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0]).toEqual({ de_inventario: true, resuelto: true, s: cant, c: cant * 10 });
       await q(w.buyer1, "select public.pegatron_pedido($1, true)", [ls[1].id]);
       expect((await q(w.buyer1, "select de_inventario from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0].de_inventario).toBe(false);
+      // Ligar el numero de parte con nuestros codigos: jefa o comprador; el vendedor no
+      expect(await failure(q(w.seller1, "select public.pegatron_parte_guardar('ZZ-1', array['ESC-X'])"))).toMatch(/jefa de ventas o el comprador/);
+      await q(A("jefa"), "select public.pegatron_parte_guardar('zz - 1', array['esc-x', 'ESC-Y'])");
+      expect((await q(w.buyer1, "select claves from public.pegatron_partes where parte='ZZ1'")).rows[0].claves.sort()).toEqual(["ESC-X", "ESC-Y"]);
+      // Inventario al momento: jefa y comprador si; vendedor no
+      expect((await q(A("jefa"), "select count(*)::int n from public.inventario_actual(array['ESC-X'])")).rows[0].n).toBe(1);
+      expect(await failure(q(w.seller1, "select * from public.inventario_actual(array['ESC-X'])"))).toMatch(/Sin permiso/);
     });
 
     it("pedidos Pegatron: seccion de linea o sobrepedido; solo la jefa la cambia", async () => {

@@ -151,3 +151,15 @@ export async function hayInventarioPegatronAction(lineas: string[], si: boolean,
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true, surtido, falta: Math.max(0, total - surtido) };
 }
+
+/** Jefa de ventas o comprador: ligar el numero de parte de Pegatron con nuestros codigos (separados por coma). */
+export async function ligarPartePegatronAction(parte: string, claves: string): Promise<Result> {
+  const u = await requireUser();
+  if (u.rol !== "comprador" && u.rol !== "jefe_ventas") return { ok: false, error: "Solo la jefa de ventas o el comprador ligan los códigos." };
+  const lista = [...new Set(String(claves ?? "").split(/[,;\n]+/).map((c) => c.trim().toUpperCase()).filter(Boolean))].slice(0, 20);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("pegatron_parte_guardar", { p_parte: parte, p_claves: lista });
+  if (error) return { ok: false, error: /pegatron_parte_guardar/.test(error.message) ? "Falta correr la actualización 0117 en la base." : sinTablas(error.message) };
+  revalidatePath("/pedidos-pegatron", "layout");
+  return { ok: true };
+}

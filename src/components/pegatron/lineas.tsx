@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { articuloEscAction, hayInventarioPegatronAction, marcarPedidoPegatronAction } from "@/actions/pegatron";
+import { articuloEscAction, hayInventarioPegatronAction, ligarPartePegatronAction, marcarPedidoPegatronAction } from "@/actions/pegatron";
+import type { InventarioPeg } from "@/lib/pegatron-inventario";
 
 export type LineaPeg = {
   id: string; item: string | null; numero_parte: string | null; descripcion: string; cantidad: number | string; unidad: string | null;
@@ -15,7 +16,7 @@ const contado = (l: LineaPeg) => Number(l.inventario_contado ?? 0) || Number(l.i
 const fecha = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 
 /** Renglones de la OC: el comprador marca pedido; la jefa corrige el articulo ESC mientras no este pedido. */
-export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: string }) {
+export function LineasPegatron({ lineas, rol, inv }: { lineas: LineaPeg[]; rol: string; /** Por renglon (id): nuestros codigos y su inventario al momento. */ inv?: InventarioPeg | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +33,16 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
     else router.refresh();
   }
   const [hay, setHay] = useState<Record<string, string>>({});
+  const [ligar, setLigar] = useState<Record<string, string | undefined>>({});
+  async function guardarLiga(l: LineaPeg) {
+    setBusy(l.id);
+    setError(null);
+    const r = await ligarPartePegatronAction(l.numero_parte ?? l.articulo_esc, ligar[l.id] ?? "");
+    setBusy(null);
+    if (!r.ok) return setError(r.error);
+    setLigar((x) => ({ ...x, [l.id]: undefined }));
+    router.refresh();
+  }
   async function inventario(l: LineaPeg) {
     const v = Number(hay[l.id] ?? "");
     if (!l.de_inventario && !(v > 0)) return setError(`Escribe cuántos hay de ${l.articulo_esc}.`);
@@ -78,6 +89,31 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
                   </p>
                 )}
                 <p className="text-sm text-slate-600"><span className="text-xs text-slate-500">Pegatron: </span>{l.descripcion}</p>
+                {inv && (() => {
+                  const x = inv[l.id];
+                  const puede = comprador || jefa;
+                  if (ligar[l.id] !== undefined) {
+                    return (
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <input autoFocus value={ligar[l.id] ?? ""} onChange={(e) => setLigar((y) => ({ ...y, [l.id]: e.target.value.toUpperCase() }))} onKeyDown={(e) => { if (e.key === "Enter") void guardarLiga(l); }} placeholder="ESC-TMA-4040, ESC-TMV-4040" className="min-w-0 flex-1 rounded-md border border-brand-300 px-2 py-1.5 font-mono text-xs uppercase" aria-label="Nuestro código" />
+                        <button type="button" disabled={busy === l.id} onClick={() => void guardarLiga(l)} className="rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white">{busy === l.id ? "Guardando..." : "Guardar"}</button>
+                        <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: undefined }))} className="text-xs text-slate-500 underline">Cancelar</button>
+                        <span className="basis-full text-[11px] text-slate-500">Si son varios (ej. colores), sepáralos con coma. Queda guardado para las siguientes órdenes.</span>
+                      </div>
+                    );
+                  }
+                  return x?.items.length ? (
+                    <div className="mt-1 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs ring-1 ring-slate-200">
+                      <p className="mb-0.5 font-semibold text-slate-600">Nuestro código · hay al momento</p>
+                      {x.items.map((i) => (
+                        <p key={i.clave} className="flex justify-between gap-3"><span className="truncate"><span className="font-mono font-semibold">{i.clave}</span>{i.nombre ? <span className="text-slate-500"> · {i.nombre.slice(0, 40)}</span> : null}</span><b className="tabular-nums">{fmt(Math.max(0, i.existencia))}</b></p>
+                      ))}
+                      {puede && <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: x.claves.join(", ") }))} className="mt-0.5 text-[11px] text-brand-700 underline">Cambiar código</button>}
+                    </div>
+                  ) : puede ? (
+                    <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: x?.claves.join(", ") ?? "" }))} className="mt-1 rounded-md border border-brand-300 bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-100">+ Poner nuestro código (para ver el inventario)</button>
+                  ) : null;
+                })()}
               </div>
               <div className="text-right">
                 <p className="text-2xl font-bold text-slate-900">{fmt(l.cantidad)}<span className="ml-1 text-sm font-medium text-slate-500">{l.unidad ?? ""}</span></p>

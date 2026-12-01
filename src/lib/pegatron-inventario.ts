@@ -1,0 +1,32 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { parteNorm, type FilaRecuento } from "./pegatron-recuento";
+
+export interface ItemInv { clave: string; nombre: string | null; um: string | null; existencia: number; en_kardex: boolean }
+/** Por renglon del recuento (FilaRecuento.key): nuestros codigos ligados y cuanto hay de cada uno. */
+export type InventarioPeg = Record<string, { claves: string[]; ligado: boolean; items: ItemInv[] }>;
+
+/** Codigos ligados a cada numero de parte de Pegatron (o la clave ESC que trae el texto) y su inventario al momento. */
+export async function inventarioPegatron(supabase: SupabaseClient, filas: (Pick<FilaRecuento, "key" | "parte" | "clave"> & { articulo?: string })[]): Promise<InventarioPeg | null> {
+  if (!filas.length) return {};
+  // Sin numero de parte se liga por el texto del articulo.
+  const llave = (f: { parte: string | null; articulo?: string }) => parteNorm(f.parte || f.articulo);
+  const partes = [...new Set(filas.map(llave).filter(Boolean))];
+  const { data: mapas, error } = partes.length ? await supabase.from("pegatron_partes").select("parte, claves").in("parte", partes) : { data: [], error: null };
+  if (error) return null;
+  const porParte = new Map(((mapas ?? []) as { parte: string; claves: string[] }[]).map((m) => [m.parte, m.claves]));
+  const out: InventarioPeg = {};
+  for (const f of filas) {
+    const lig = porParte.get(llave(f));
+    out[f.key] = { claves: lig ?? (f.clave ? [f.clave] : []), ligado: !!lig, items: [] };
+  }
+  const todas = [...new Set(Object.values(out).flatMap((x) => x.claves))];
+  if (todas.length) {
+    const { data: inv, error: e2 } = await supabase.rpc("inventario_actual", { p_claves: todas });
+    if (e2) return null;
+    const porClave = new Map(((inv ?? []) as ItemInv[]).map((i) => [i.clave.toUpperCase(), { ...i, existencia: Number(i.existencia) }]));
+    for (const x of Object.values(out)) {
+      x.items = x.claves.map((c) => porClave.get(c.toUpperCase())).filter((i): i is ItemInv => !!i && (i.en_kardex || /^ESC-/i.test(i.clave)));
+    }
+  }
+  return out;
+}
