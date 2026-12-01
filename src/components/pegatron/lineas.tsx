@@ -81,7 +81,7 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className={`text-sm font-medium ${pedido ? "text-green-800" : "text-amber-800"}`}>
-                {pedido ? `✓ ${l.de_inventario ? "Hay en inventario (se surte del almacén)" : "Pedido"} ${fecha(l.pedido_at)}${l.pedido_nombre ? ` por ${l.pedido_nombre}` : ""}` : "Por pedir"}
+                {pedido ? `✓ ${l.de_inventario ? `Hay ${fmt(Number(l.inventario_cantidad ?? 0) > 0 ? Number(l.inventario_cantidad) : l.cantidad)} ${(l.unidad ?? "").toLowerCase()} en inventario (se surte del almacén)` : "Pedido"} ${fecha(l.pedido_at)}${l.pedido_nombre ? ` por ${l.pedido_nombre}` : ""}` : "Por pedir"}
                 {Number(l.inventario_cantidad ?? 0) > 0 && !l.de_inventario && <span className="ml-1 text-green-700">· hay {fmt(l.inventario_cantidad!)} en inventario{pedido ? "" : `, faltan ${fmt(Number(l.cantidad) - Number(l.inventario_cantidad))}`}</span>}
               </span>
               {comprador && (

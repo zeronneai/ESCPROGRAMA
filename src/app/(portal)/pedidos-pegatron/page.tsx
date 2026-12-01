@@ -113,7 +113,14 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
                     {o.pegatron_oc_lineas.slice(0, 5).map((l) => (
                       <li key={l.id} className="flex items-center justify-between gap-3 py-1.5">
                         <span className="min-w-0 truncate"><span className="font-medium text-slate-900">{l.articulo_esc}</span> <span className="text-slate-500">· {l.descripcion}</span></span>
-                        <span className="shrink-0 text-slate-700">{fmt(l.cantidad)} {l.unidad ?? ""} {l.pedido_at ? <span className="ml-1 text-green-700">✓</span> : null}</span>
+                        <span className="shrink-0 text-right text-slate-700">
+                          {fmt(l.cantidad)} {l.unidad ?? ""} {l.pedido_at ? <span className="ml-1 text-green-700">✓</span> : null}
+                          {(l.de_inventario || Number(l.inventario_cantidad ?? 0) > 0) && (
+                            <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-semibold text-green-800">
+                              Hay {fmt(l.de_inventario && !Number(l.inventario_cantidad) ? l.cantidad : Number(l.inventario_cantidad))} en inventario
+                            </span>
+                          )}
+                        </span>
                       </li>
                     ))}
                     {total > 5 && <li className="py-1.5 text-xs text-slate-500">y {total - 5} más</li>}

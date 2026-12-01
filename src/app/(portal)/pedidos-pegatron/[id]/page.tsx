@@ -35,7 +35,12 @@ export default async function OcPegatronPage({ params }: { params: Promise<{ id:
       <TipoPegatron id={o.id} tipo={o.tipo === "sobrepedido" ? "sobrepedido" : "linea"} editable={u.rol === "jefe_ventas"} />
       <FechasOc grande subida={o.created_at} fechaOc={o.fecha} entrega={entregaMasProxima(lineas)} />
       <Card className={`flex flex-wrap items-center justify-between gap-2 p-4 ${pend ? "" : "border-green-300 bg-green-50"}`}>
-        <span className="text-sm font-medium text-slate-800">{pend ? `${lineas.length - pend} de ${lineas.length} artículos pedidos` : "Todos los artículos ya se pidieron"}</span>
+        <span className="text-sm font-medium text-slate-800">{(() => {
+          const inv = lineas.filter((l) => l.pedido_at && l.de_inventario).length;
+          const ped = lineas.filter((l) => l.pedido_at && !l.de_inventario).length;
+          const partes = [ped && `${ped} pedido${ped > 1 ? "s" : ""}`, inv && `${inv} de inventario`].filter(Boolean).join(" · ");
+          return pend ? `${lineas.length - pend} de ${lineas.length} artículos listos${partes ? ` (${partes})` : ""} · faltan ${pend}` : `Todos los artículos están listos${partes ? ` (${partes})` : ""}`;
+        })()}</span>
         {o.notas && <span className="text-sm text-slate-600">Notas: {o.notas}</span>}
       </Card>
       <Card className={`space-y-1 p-4 ${facts.length ? "border-indigo-300 bg-indigo-50" : ""}`}>
