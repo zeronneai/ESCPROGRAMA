@@ -670,6 +670,7 @@ revoke all on function public.pegatron_parte_guardar(text, text[]) from public, 
 grant execute on function public.pegatron_parte_guardar(text, text[]) to authenticated;
 
 -- Inventario al momento: corte de Microsip - lo facturado en el portal despues del corte + lo recibido.
+drop function if exists public.inventario_actual(text[]);
 create or replace function public.inventario_actual(p_claves text[])
 returns table (clave text, nombre text, um text, existencia numeric, en_kardex boolean)
 language plpgsql stable security definer set search_path = public as $$

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parteNorm, type FilaRecuento } from "./pegatron-recuento";
 
-export interface ItemInv { clave: string; nombre: string | null; um: string | null; existencia: number; en_kardex: boolean; contado_at?: string | null; contado_por?: string | null }
+export interface ItemInv { clave: string; nombre: string | null; um: string | null; existencia: number; en_kardex: boolean; contado_at?: string | null; contado_por?: string | null; /** Otras claves del mismo articulo en Microsip (ej. la de Pegatron): ya van sumadas. */ alias?: string[] | null }
 /** Por renglon del recuento (FilaRecuento.key): nuestros codigos ligados y cuanto hay de cada uno. */
 export type InventarioPeg = Record<string, { claves: string[]; ligado: boolean; items: ItemInv[] }>;
 

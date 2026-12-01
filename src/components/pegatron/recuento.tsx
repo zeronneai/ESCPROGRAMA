@@ -134,6 +134,7 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                                 <span className={`shrink-0 font-bold tabular-nums ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))}</span>
                               )}
                             </p>
+                            {!!i.alias?.length && <p className="text-[10px] text-slate-500">Clave Pegatron en el kárdex: <span className="font-mono">{i.alias.join(", ")}</span> (ya va sumada)</p>}
                             {i.contado_at && (
                               <p className="text-[10px] text-violet-700">
                                 Corregido a mano {new Date(i.contado_at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}{i.contado_por ? ` por ${i.contado_por}` : ""}
