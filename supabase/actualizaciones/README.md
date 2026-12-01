@@ -124,6 +124,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 107 | `0112_conciliacion_avisar_vendedor.sql` | **La jefa avisa a qué vendedor es cada pago**: elige al vendedor en Conciliaciones, al vendedor le sale ventana y notificación, y la pantalla de metas muestra en vivo quién tiene pagos por identificar. |
 | 108 | `0113_pegatron_hay_inventario.sql` | **Pedidos Pegatron: Hay en inventario**: además de "Ya lo pedí", el comprador marca lo que se surte del almacén. |
 | 109 | `0114_pegatron_inventario_cantidad.sql` | **Pegatron: cuántos hay en inventario**: el comprador pone la cantidad; si no alcanza, solo queda por pedir lo que falta. |
+| 110 | `0115_factura_entregada_una_vez.sql` | **Una factura se entrega una sola vez**: si el folio ya se entregó (aunque esté repetido en otra bitácora) no se puede volver a entregar ni sale por entregar; las facturas de antes de noviembre no se duplican a nombre de otro. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

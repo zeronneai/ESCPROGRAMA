@@ -27,13 +27,17 @@ export default async function RecepcionFacturasVendedor() {
     cargarEntregas(supabase, u.id),
     supabase.from("factura_recepcion").select("venta_id, estado").eq("vendedor_id", u.id).limit(5000),
   ]);
+  // Facturas repetidas: si otra persona ya entrego ese mismo folio, aqui ya no sale por entregar.
+  const { data: yaOtros } = await supabase.rpc("recepcion_folios_ya_entregados");
+  const entregadosOtros = new Set(((yaOtros ?? []) as string[]).map(String));
+  const normF = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
   // Sin la actualizacion 0108 no existe "anterior".
   const ventas = ventasQ.error ? (await traerVentas("id, factura, fecha, fecha_cobro, monto, moneda, customers(nombre)")).data : ventasQ.data;
   const vivas = new Set((recs ?? []).filter((r) => r.estado !== "rechazada").map((r) => r.venta_id as string));
   const rechazadas = new Set((recs ?? []).filter((r) => r.estado === "rechazada").map((r) => r.venta_id as string));
   type V = { id: string; factura: string; fecha: string; fecha_cobro: string | null; monto: string | null; moneda: string; anterior?: boolean; customers: { nombre: string } | null };
   const disponibles: FacturaDisponible[] = ((ventas ?? []) as unknown as V[])
-    .filter((v) => !vivas.has(v.id))
+    .filter((v) => !vivas.has(v.id) && !entregadosOtros.has(normF(v.factura)))
     .map((v) => ({ id: v.id, factura: v.factura, cliente: v.customers?.nombre ?? "Cliente", fecha: v.fecha.slice(0, 10), fecha_cobro: v.fecha_cobro, monto: Number(v.monto ?? 0), moneda: v.moneda, rechazada: rechazadas.has(v.id), anterior: !!v.anterior }));
   const enRevision = (recs ?? []).filter((r) => r.estado === "por_revisar").length;
   const recibidas = (recs ?? []).filter((r) => r.estado === "recibida").length;
