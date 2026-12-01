@@ -8,13 +8,13 @@ import { createClient } from "@/lib/supabase/server";
 
 /** Recepcion de facturas de un vendedor: buscar por folio, palomear recibida o rechazar, anotar. */
 export default async function RecepcionVendedor({ params }: { params: Promise<{ id: string }> }) {
-  const u = await requireRoles(["aux_finanzas", "supervisor_finanzas", "jefe_ventas", "gerente", "ceo"]);
+  const u = await requireRoles(["aux_finanzas", "supervisor_finanzas", "jefe_ventas", "gerente", "ceo", "comprador"]);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
   const [{ data: vends }, { entregas, error }] = await Promise.all([supabase.rpc("finanzas_vendedores"), cargarEntregas(supabase, id, 120)]);
   const v = ((vends ?? []) as { id: string; nombre: string }[]).find((x) => x.id === id);
-  const finanzas = u.rol === "aux_finanzas" || u.rol === "supervisor_finanzas";
+  const finanzas = u.rol === "aux_finanzas" || u.rol === "supervisor_finanzas" || u.rol === "comprador";
   return (
     <div className="space-y-4">
       <Link href="/finanzas/recepcion" className="text-sm text-slate-500 hover:text-slate-800">← Vendedores</Link>

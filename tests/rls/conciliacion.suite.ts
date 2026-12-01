@@ -64,6 +64,10 @@ export function conciliacionSuite() {
       expect(await failure(q(w.seller2, "select public.conciliacion_tomar($1, $2)", [m1, ["X"]]))).toMatch(/ya lo tomo/);
       // El vendedor no lo puede soltar porque ya marco pagada; la jefa si
       expect(await failure(q(w.seller1, "select public.conciliacion_soltar($1)", [m1]))).toMatch(/pidele a la jefa/);
+      // El comprador si lo suelta (estaba mal identificado): la factura vuelve a por cobrar; luego se vuelve a tomar
+      await q(w.buyer1, "select public.conciliacion_soltar($1)", [m1]);
+      expect((await q(w.seller1, "select porcentaje_cobrado::int p, fecha_cobro from public.ventas where id=$1", [v])).rows[0]).toEqual({ p: 0, fecha_cobro: null });
+      expect((await q(w.seller1, "select public.conciliacion_tomar($1, $2) r", [m1, [folio]])).rows[0].r[0].estado).toBe("pagada");
 
       // Factura que todavia no sube: queda apartada; no esta en ventas (no sale en recepcion)
       const folio2 = `F-${tag}2`;

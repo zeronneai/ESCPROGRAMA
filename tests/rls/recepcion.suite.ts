@@ -59,6 +59,9 @@ export function recepcionSuite() {
 
       const [ra, rb, rc] = vista.rows.map((r) => r.id as string);
       expect(await failure(q(w.seller1, "select public.factura_revisar($1,'recibida')", [ra]))).toMatch(/Solo finanzas/);
+      // El comprador tambien ve las entregas y puede revisar
+      expect((await q(w.buyer1, "select count(*)::int n from public.factura_recepcion where id=$1", [ra])).rows[0].n).toBe(1);
+      await q(w.buyer1, "select public.factura_revisar($1,'por_revisar')", [ra]);
       expect(await failure(q(aux, "update public.factura_recepcion set estado='recibida' where id=$1", [ra]))).toMatch(/permission denied/);
       await q(aux, "select public.factura_revisar($1,'recibida')", [ra]);
       await q(aux, "select public.factura_revisar($1,'recibida')", [rb]);
