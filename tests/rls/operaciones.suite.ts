@@ -124,8 +124,9 @@ export function operacionesSuite() {
       await q(w.buyer1, "select public.pegatron_inventario($1, true, $2)", [ls[1].id, cant - 1]);
       expect((await q(w.buyer1, "select de_inventario, pedido_at is not null as resuelto, inventario_cantidad::float c from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0]).toEqual({ de_inventario: false, resuelto: false, c: cant - 1 });
       expect(await failure(q(w.buyer1, "select public.pegatron_inventario($1, true, 0)", [ls[1].id]))).toMatch(/cuantos hay/);
-      await q(w.buyer1, "select public.pegatron_inventario($1, true)", [ls[1].id]);
-      expect((await q(w.buyer1, "select de_inventario, pedido_at is not null as resuelto from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0]).toEqual({ de_inventario: true, resuelto: true });
+      // Hay 10 veces mas de lo que pide: se surte lo de la orden y queda guardado cuantos hay
+      await q(w.buyer1, "select public.pegatron_inventario($1, true, $2, $3)", [ls[1].id, cant, cant * 10]);
+      expect((await q(w.buyer1, "select de_inventario, pedido_at is not null as resuelto, inventario_cantidad::float s, inventario_contado::float c from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0]).toEqual({ de_inventario: true, resuelto: true, s: cant, c: cant * 10 });
       await q(w.buyer1, "select public.pegatron_pedido($1, true)", [ls[1].id]);
       expect((await q(w.buyer1, "select de_inventario from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0].de_inventario).toBe(false);
     });

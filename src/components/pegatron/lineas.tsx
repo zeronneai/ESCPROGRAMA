@@ -6,10 +6,12 @@ import { articuloEscAction, hayInventarioPegatronAction, marcarPedidoPegatronAct
 
 export type LineaPeg = {
   id: string; item: string | null; numero_parte: string | null; descripcion: string; cantidad: number | string; unidad: string | null;
-  entrega: string | null; articulo_esc: string; pedido_at: string | null; pedido_nombre: string | null; de_inventario?: boolean; inventario_cantidad?: number | string | null;
+  entrega: string | null; articulo_esc: string; pedido_at: string | null; pedido_nombre: string | null; de_inventario?: boolean; inventario_cantidad?: number | string | null; inventario_contado?: number | string | null;
 };
 
 const fmt = (n: number | string) => Number(n).toLocaleString("es-MX", { maximumFractionDigits: 3 });
+/** Cuantos hay contados en el almacen (si no se conto, lo que se surtio). */
+const contado = (l: LineaPeg) => Number(l.inventario_contado ?? 0) || Number(l.inventario_cantidad ?? 0) || Number(l.cantidad);
 const fecha = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 
 /** Renglones de la OC: el comprador marca pedido; la jefa corrige el articulo ESC mientras no este pedido. */
@@ -29,10 +31,13 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
     if (!r.ok) setError(r.error);
     else router.refresh();
   }
+  const [hay, setHay] = useState<Record<string, string>>({});
   async function inventario(l: LineaPeg) {
+    const v = Number(hay[l.id] ?? "");
+    if (!l.de_inventario && !(v > 0)) return setError(`Escribe cuántos hay de ${l.articulo_esc}.`);
     setBusy(l.id);
     setError(null);
-    const r = await hayInventarioPegatronAction([l.id], !l.de_inventario);
+    const r = await hayInventarioPegatronAction([l.id], !l.de_inventario, l.de_inventario ? null : v);
     setBusy(null);
     if (!r.ok) setError(r.error);
     else router.refresh();
@@ -81,11 +86,18 @@ export function LineasPegatron({ lineas, rol }: { lineas: LineaPeg[]; rol: strin
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className={`text-sm font-medium ${pedido ? "text-green-800" : "text-amber-800"}`}>
-                {pedido ? `✓ ${l.de_inventario ? `Hay ${fmt(Number(l.inventario_cantidad ?? 0) > 0 ? Number(l.inventario_cantidad) : l.cantidad)} ${(l.unidad ?? "").toLowerCase()} en inventario (se surte del almacén)` : "Pedido"} ${fecha(l.pedido_at)}${l.pedido_nombre ? ` por ${l.pedido_nombre}` : ""}` : "Por pedir"}
-                {Number(l.inventario_cantidad ?? 0) > 0 && !l.de_inventario && <span className="ml-1 text-green-700">· hay {fmt(l.inventario_cantidad!)} en inventario{pedido ? "" : `, faltan ${fmt(Number(l.cantidad) - Number(l.inventario_cantidad))}`}</span>}
+                {pedido ? `✓ ${l.de_inventario ? `Hay ${fmt(contado(l))} ${(l.unidad ?? "").toLowerCase()} en inventario (se surte del almacén)` : "Pedido"} ${fecha(l.pedido_at)}${l.pedido_nombre ? ` por ${l.pedido_nombre}` : ""}` : "Por pedir"}
+                {Number(l.inventario_cantidad ?? 0) > 0 && !l.de_inventario && <span className="ml-1 text-green-700">· hay {fmt(contado(l))} en inventario{pedido ? "" : `, faltan ${fmt(Number(l.cantidad) - Number(l.inventario_cantidad))} por pedir`}</span>}
               </span>
               {comprador && (
                 <div className="flex flex-wrap gap-2">
+                {!pedido && (
+                  <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                    ¿Cuántos hay?
+                    <input type="number" min={0} step="any" value={hay[l.id] ?? ""} onChange={(e) => setHay((h) => ({ ...h, [l.id]: e.target.value }))} className="w-20 rounded-md border border-slate-300 px-2 py-1.5 text-right text-sm" aria-label={`Cuántos hay de ${l.articulo_esc}`} />
+                    <span className="text-xs">{(l.unidad ?? "").toLowerCase()}</span>
+                  </label>
+                )}
                 {(!pedido || l.de_inventario) && (
                   <button type="button" disabled={busy === l.id} onClick={() => void inventario(l)}
                     className="rounded-md border border-green-300 bg-white px-4 py-2 text-sm font-semibold text-green-800 transition hover:bg-green-50 disabled:opacity-50">

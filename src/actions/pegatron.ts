@@ -141,8 +141,10 @@ export async function hayInventarioPegatronAction(lineas: string[], si: boolean,
     if (si && toca <= 0) continue;
     const args: Record<string, unknown> = { p_linea: l.id, p_si: si };
     if (si) args.p_cantidad = toca;
+    // Lo que hay contado en el almacen (puede ser mas de lo que pide la orden).
+    if (si && cantidad != null) args.p_contado = cantidad;
     const { error } = await supabase.rpc("pegatron_inventario", args);
-    if (error) return { ok: false, error: /pegatron_inventario|p_cantidad/.test(error.message) ? "Falta correr la actualización 0114 en la base." : sinTablas(error.message) };
+    if (error) return { ok: false, error: /pegatron_inventario|p_cantidad|p_contado/.test(error.message) ? (/p_contado/.test(error.message) ? "Falta correr la actualización 0116 en la base." : "Falta correr la actualización 0114 en la base.") : sinTablas(error.message) };
     resto -= toca;
     surtido += toca;
   }
