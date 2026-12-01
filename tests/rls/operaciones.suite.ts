@@ -142,6 +142,22 @@ export function operacionesSuite() {
       expect((await q(A("jefa"), "select existencia::float e, contado_por from public.inventario_actual(array['ESC-X'])")).rows[0].e).toBe(25);
       await q(w.buyer1, "select public.inventario_conteo_guardar('ESC-X', null)");
       expect((await q(A("jefa"), "select existencia::float e from public.inventario_actual(array['ESC-X'])")).rows[0].e).toBe(0);
+      // Ya lo pedi con cantidad: queda pendiente de recibir y suma al inventario hasta que llega
+      await q(w.buyer1, "select public.pegatron_pedido($1, false)", [ls[1].id]);
+      expect(await failure(q(A("jefa"), "select public.pegatron_compra_crear($1, $2::jsonb, 'Trapo')", [[ls[1].id], JSON.stringify([{ clave: "ESC-X", cantidad: 30 }])]))).toMatch(/comprador/);
+      expect(await failure(q(w.buyer1, "select public.pegatron_compra_crear($1, $2::jsonb, 'Trapo')", [[ls[1].id], JSON.stringify([{ clave: "ESC-X", cantidad: 0 }])]))).toMatch(/cuantos pediste/);
+      await q(w.buyer1, "select public.pegatron_compra_crear($1, $2::jsonb, 'Trapo')", [[ls[1].id], JSON.stringify([{ clave: "esc-x", cantidad: 30 }])]);
+      expect((await q(w.buyer1, "select pedido_at is not null as p from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0].p).toBe(true);
+      const cid = (await q(A("jefa"), "select id from public.pegatron_compras where clave='ESC-X' and recibido_at is null")).rows[0].id;
+      const inv = async () => Number((await q(A("jefa"), "select existencia::float e from public.inventario_actual(array['ESC-X'])")).rows[0].e);
+      // (se cuenta a mano para no depender del corte de otras pruebas)
+      await q(w.buyer1, "select public.inventario_conteo_guardar('ESC-X', 5)");
+      expect(await inv()).toBe(5);
+      await q(w.buyer1, "select public.pegatron_compra_recibir($1, 28)", [cid]);
+      expect(await inv()).toBe(33);
+      await q(w.buyer1, "select public.pegatron_compra_recibir($1, null, 'deshacer')", [cid]);
+      expect(await inv()).toBe(5);
+      await q(w.buyer1, "select public.inventario_conteo_guardar('ESC-X', null)");
     });
 
     it("pedidos Pegatron: seccion de linea o sobrepedido; solo la jefa la cambia", async () => {

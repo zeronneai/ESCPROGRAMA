@@ -128,6 +128,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 111 | `0116_pegatron_inventario_contado.sql` | **Pegatron: cuántos hay de verdad**: guarda lo contado en el almacén aunque sea más de lo que pide la orden. |
 | 112 | `0117_pegatron_codigos_inventario.sql` | **Pegatron: ligar número de parte con nuestros códigos**: inventario al momento de todo el kárdex; la jefa y el comprador ligan cada parte una vez y queda guardado. |
 | 113 | `0118_inventario_conteo_manual.sql` | **Corregir el inventario a mano**: el comprador o la jefa ponen cuánto hay de verdad; de ahí solo se descuenta lo facturado. |
+| 114 | `0119_pegatron_compras.sql` | **Pegatron: "Ya lo pedí" con cantidad**: queda como compra pendiente de recibir; al marcar "Ya llegó" se suma al inventario. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

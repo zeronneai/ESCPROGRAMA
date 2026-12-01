@@ -175,3 +175,31 @@ export async function conteoInventarioAction(clave: string, existencia: number |
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true };
 }
+
+/** Ya lo pedi con cantidad (por cada codigo nuestro): queda como compra pendiente de recibir. */
+export async function pedirConCantidadPegatronAction(input: { lineas: string[]; items: { clave: string | null; cantidad: number }[]; articulo: string; parte: string | null; unidad: string | null }): Promise<Result> {
+  const u = await requireUser();
+  if (u.rol !== "comprador") return { ok: false, error: "Solo el comprador marca lo pedido." };
+  const ids = z.array(uuid).min(1).max(500).safeParse(input.lineas);
+  if (!ids.success) return { ok: false, error: "Renglones inválidos" };
+  const items = (input.items ?? []).filter((i) => Number(i.cantidad) > 0).slice(0, 20).map((i) => ({ clave: i.clave, cantidad: Number(i.cantidad) }));
+  if (!items.length) return { ok: false, error: "Pon cuántos pediste." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("pegatron_compra_crear", { p_lineas: ids.data, p_items: items, p_articulo: input.articulo.slice(0, 200), p_parte: input.parte, p_unidad: input.unidad });
+  if (error) return { ok: false, error: /pegatron_compra_crear/.test(error.message) ? "Falta correr la actualización 0119 en la base." : sinTablas(error.message) };
+  revalidatePath("/pedidos-pegatron", "layout");
+  return { ok: true };
+}
+
+/** Compra pendiente: ya llego (suma al inventario), deshacer o cancelar. */
+export async function recibirCompraPegatronAction(id: string, accion: "recibir" | "deshacer" | "cancelar", cantidad?: number | null): Promise<Result> {
+  const u = await requireUser();
+  if (u.rol !== "comprador") return { ok: false, error: "Solo el comprador marca lo recibido." };
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Compra inválida" };
+  if (accion === "recibir" && cantidad != null && !(cantidad >= 0)) return { ok: false, error: "Cantidad inválida" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("pegatron_compra_recibir", { p_id: id, p_cantidad: accion === "recibir" ? (cantidad ?? null) : null, p_accion: accion });
+  if (error) return { ok: false, error: sinTablas(error.message) };
+  revalidatePath("/pedidos-pegatron", "layout");
+  return { ok: true };
+}

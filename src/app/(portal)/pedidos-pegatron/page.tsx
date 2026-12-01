@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Alert, Card, EmptyState, FilterChip, PageHeader } from "@/components/ui";
 import { requireRoles } from "@/lib/auth/sales";
 import { RecuentoPegatron } from "@/components/pegatron/recuento";
+import { PorRecibirPegatron, type CompraPeg } from "@/components/pegatron/por-recibir";
 import { inventarioPegatron, type InventarioPeg } from "@/lib/pegatron-inventario";
 import { recuentoPorArticulo } from "@/lib/pegatron-recuento";
 import { facturasPorOc, fechaCorta } from "@/lib/pegatron-facturas";
@@ -44,6 +45,14 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
       inventario = null;
     }
   }
+  // Compras ya pedidas: las pendientes de recibir y las ultimas recibidas.
+  const { data: comprasQ } = await supabase
+    .from("pegatron_compras")
+    .select("id, clave, articulo, parte, cantidad, unidad, pedido_at, pedido_nombre, recibido_at, recibido_cantidad")
+    .is("cancelado_at", null)
+    .order("pedido_at", { ascending: false })
+    .limit(200);
+  const compras: CompraPeg[] = ((comprasQ ?? []) as (CompraPeg & { cantidad: number | string; recibido_cantidad: number | string | null })[]).map((c) => ({ ...c, cantidad: Number(c.cantidad), recibido_cantidad: c.recibido_cantidad == null ? null : Number(c.recibido_cantidad) }));
   const pendDe = (t: string) => todas.filter((o) => o.tipo === t).reduce((a, o) => a + o.pend, 0);
   const href = (patch: Record<string, string>) => `/pedidos-pegatron?${new URLSearchParams({ seccion, ver, ...patch })}`;
   return (
@@ -74,6 +83,7 @@ export default async function PedidosPegatron({ searchParams }: { searchParams: 
         <p className="text-xs text-slate-500">Lo que falta por pedir sumado entre todas las órdenes{seccion === "linea" ? ". Lo que trae clave ESC- también aparece en Planeación de compras." : "."}</p>
         <RecuentoPegatron filas={recuento} comprador={u.rol === "comprador"} puedeLigar={u.rol === "comprador" || u.rol === "jefe_ventas"} linea={seccion === "linea"} inventario={inventario} />
       </section>
+      <PorRecibirPegatron compras={compras} comprador={u.rol === "comprador"} />
       {resueltos.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-base font-semibold">Ya pedidos o del inventario · falta facturar</h2>
