@@ -44,7 +44,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
     // Si el abono no alcanza para lo que falta de la factura (con IVA), se sugiere "abono parcial".
     const una = r.facturas.length === 1;
     setFacturas(r.facturas.map((f) => {
-      const falta = f.monto != null ? f.monto * 1.16 * (1 - Math.min(f.cobrado, 100) / 100) : null;
+      const falta = f.monto != null ? f.monto * (1 - Math.min(f.cobrado, 100) / 100) : null;
       return { ...f, filas: f.lineas.map(filaDe), parcial: una && !!f.venta_id && !f.pagada && falta != null && mov.monto < falta - 1 };
     }));
   };
@@ -64,8 +64,8 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
   const faltaTipo = sinEncontrar.filter((f) => !f.tipo);
   const faltaTotal = sinEncontrar.filter((f) => f.tipo === "anterior" && !(Number(f.total) > 0));
   const faltaFecha = sinEncontrar.filter((f) => f.tipo === "anterior" && !(f.fecha && f.fecha < "2026-11-01"));
-  // Suma con IVA: las de la bitacora (monto sin IVA) + el total neto de las anteriores.
-  const suma = (facturas ?? []).reduce((a, f) => a + (f.monto ?? 0) * 1.16, 0) + sinEncontrar.filter((f) => f.tipo === "anterior").reduce((a, f) => a + (Number(f.total) || 0), 0);
+  // Suma con IVA: el total de las de la bitacora + el total neto de las anteriores.
+  const suma = (facturas ?? []).reduce((a, f) => a + (f.monto ?? 0), 0) + sinEncontrar.filter((f) => f.tipo === "anterior").reduce((a, f) => a + (Number(f.total) || 0), 0);
   const tomar = () =>
     start(async () => {
       if (!facturas) return;
@@ -131,7 +131,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                 />
                 {f?.venta_id && (
                   <span className="text-sm">
-                    <b>Encontrada</b>{f.cliente ? ` · ${f.cliente}` : ""}{f.monto != null ? ` · ${money2(f.monto * 1.16, f.moneda ?? "MXN")} con IVA` : ""}
+                    <b>Encontrada</b>{f.cliente ? ` · ${f.cliente}` : ""}{f.monto != null ? ` · ${money2(f.monto, f.moneda ?? "MXN")} con IVA` : ""}
                   </span>
                 )}
                 {filas.length > 1 && (
@@ -205,7 +205,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                   {f.parcial ? (
                     <p className="text-xs text-sky-800">
                       {f.monto && (f.moneda ?? "MXN") === mov.moneda ? (() => {
-                        const total = f.monto * 1.16;
+                        const total = f.monto;
                         const nuevo = Math.min(99.99, f.cobrado + (mov.monto / total) * 100);
                         return <><b>Se descuenta solo:</b> con este abono lleva <b>{Math.round(nuevo)}% cobrado</b> y falta <b>{money2(Math.max(0, total * (1 - nuevo / 100)), f.moneda ?? "MXN")}</b> con IVA (factura de {money2(total, f.moneda ?? "MXN")} con IVA). </>;
                       })() : <><b>Se descuenta solo</b> lo que paga este abono. </>}

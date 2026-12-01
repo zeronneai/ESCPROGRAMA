@@ -49,8 +49,8 @@ export function conciliacionSuite() {
       // Como abono parcial si (sin comision): se liga y la factura no queda pagada; el folio con espacio o guion igual se reconoce
       const tp = (await q(w.seller1, "select public.conciliacion_tomar($1, $2, null, null, $3) r", [m1, [folio.replace("-", " ")], [folio.replace("-", " ")]])).rows[0].r;
       expect(tp[0].estado).toBe("parcial");
-      // El abono (con IVA) descuenta solo: 1160 / (1160 x 1.16) = 86.21%
-      expect(Number((await q(w.seller1, "select porcentaje_cobrado::numeric p from public.ventas where id=$1", [v])).rows[0].p)).toBe(86.21);
+      // El abono (con IVA) descuenta solo contra el total de la factura; un parcial no la deja pagada (max 99.99%)
+      expect(Number((await q(w.seller1, "select porcentaje_cobrado::numeric p from public.ventas where id=$1", [v])).rows[0].p)).toBe(99.99);
       expect((await q("postgres", "select parcial, venta_id from public.conciliacion_facturas where movimiento_id=$1", [m1])).rows[0]).toMatchObject({ parcial: true, venta_id: v });
       await q(w.seller1, "select public.conciliacion_soltar($1)", [m1]);
       // Al soltarlo se regresa lo descontado
@@ -97,7 +97,7 @@ export function conciliacionSuite() {
       // No se duplica
       expect((await q(w.seller1, "select public.venta_anterior_crear($1, $2) id", [`A ${tag}`, 2320])).rows[0].id).toBe(id);
       const v = (await q(w.seller1, "select vendedor_id, fecha::text, monto::float, anterior from public.ventas where id=$1", [id])).rows[0];
-      expect(v).toMatchObject({ vendedor_id: w.ids.s1, fecha: "2026-10-15", monto: 2000, anterior: true });
+      expect(v).toMatchObject({ vendedor_id: w.ids.s1, fecha: "2026-10-15", monto: 2320, anterior: true });
       const r = (await q(w.seller1, "select public.conciliacion_tomar($1, $2) r", [m, [`A-${tag}`]])).rows[0].r;
       expect(r[0].estado).toBe("pagada");
       expect((await q(w.seller1, "select porcentaje_cobrado::int p, fecha_cobro::text f from public.ventas where id=$1", [id])).rows[0]).toEqual({ p: 100, f: "2026-11-20" });

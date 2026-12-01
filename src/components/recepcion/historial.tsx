@@ -138,7 +138,7 @@ export function EntregasHistorial({ entregas, modo, demo }: { entregas: EntregaR
                       Pago {i + 1}: {money(p.monto, p.moneda)} · {FORMAS_PAGO[p.forma]} · {fechaCorta(p.fecha)}
                       {p.referencia ? ` · Ref. ${p.referencia}` : ""}
                     </span>
-                    <span className={`text-xs ${Math.abs(p.monto - suma) >= 1 && !t ? "font-semibold text-amber-800" : "text-slate-500"}`}>{t ? "" : `Facturas: ${money(suma, p.moneda)}`}</span>
+                    <span className={`text-xs ${Math.abs(p.monto - suma) >= 1 && !t ? "font-semibold text-amber-800" : "text-slate-500"}`}>{t ? "" : `Facturas: ${money(suma, p.moneda)} con IVA`}</span>
                   </div>
                   <div className="divide-y divide-slate-100">
                     {p.facturas.map((f) => (
@@ -148,7 +148,7 @@ export function EntregasHistorial({ entregas, modo, demo }: { entregas: EntregaR
                             <span className={`font-semibold text-slate-900 ${t && (f.factura ?? "").toLowerCase() === t ? "rounded bg-yellow-200 px-1" : ""}`}>{f.factura}</span>
                             <span className="block truncate text-xs text-slate-500">{f.cliente} · factura del {fechaCorta(f.fecha_factura)} · pagada el {fechaCorta(p.fecha)}</span>
                           </span>
-                          <span className="shrink-0 tabular-nums text-sm text-slate-700">{money(f.monto, f.moneda)}</span>
+                          <span className="shrink-0 text-right tabular-nums text-sm text-slate-700">{money(f.monto, f.moneda)} <span className="text-[10px] text-slate-400">con IVA</span>{f.anterior && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">antes de nov.</span>}</span>
                           {finanzas && f.estado === "por_revisar" ? (
                             <span className="flex shrink-0 gap-1.5">
                               <button type="button" disabled={pend && ocupado === f.id} onClick={() => revisar(f, "recibida")} className="rounded-lg border border-green-600 bg-white px-3 py-2 text-xs font-semibold text-green-700 shadow-sm hover:bg-green-50 disabled:opacity-50">✓ Aceptar</button>

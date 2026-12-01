@@ -119,6 +119,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 102 | `0107_planeacion_local.sql` | **Recurrentes locales**: tercera clasificación en planeación de compras; MSC y AMBIDERM pasan ahí. |
 | 103 | `0108_facturas_anteriores.sql` | **Facturas de antes de noviembre**: al identificar un pago se capturan solo con folio y total neto (con IVA), sin PDF; quedan pagadas y se pueden entregar en Recepción de facturas. |
 | 104 | `0109_abono_parcial_descuenta.sql` | **El abono parcial descuenta solo**: al identificar un abono parcial, el % cobrado sube con el abono (con IVA) contra el total de la factura con IVA; la cartera muestra solo lo que falta. |
+| 105 | `0110_total_con_iva.sql` | **Corrección**: el monto de las facturas ya es el total con IVA; arregla las facturas de antes de noviembre y los abonos parciales calculados con 0108/0109. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

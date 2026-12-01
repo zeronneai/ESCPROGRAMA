@@ -35,7 +35,7 @@ begin
   if v_id is not null then return v_id; end if;
   select id into v_cli from public.customers where lower(nombre) = lower('FACTURA ANTERIOR A NOVIEMBRE (SIN CLIENTE)');
   insert into public.ventas (vendedor_id, customer_id, fecha, factura, monto, subtotal, moneda, origen, anterior, comentarios)
-  values (auth.uid(), v_cli, coalesce(p_fecha, date '2026-10-31'), v_folio, round(p_total / 1.16, 2), round(p_total / 1.16, 2), p_moneda, 'vendedor', true,
+  values (auth.uid(), v_cli, coalesce(p_fecha, date '2026-10-31'), v_folio, p_total, round(p_total / 1.16, 2), p_moneda, 'vendedor', true,
           'Factura anterior a noviembre: se capturo solo con folio y total neto (' || p_total || ' con IVA) al identificar un pago.')
   returning id into v_id;
   return v_id;

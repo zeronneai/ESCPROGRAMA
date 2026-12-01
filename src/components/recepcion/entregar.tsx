@@ -157,7 +157,7 @@ export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponib
                   {f.rechazada && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Rechazada antes</span>}
                   <span className="block truncate text-xs text-slate-500">{f.cliente} · {fechaCorta(f.fecha)}{f.fecha_cobro ? ` · cobrada ${fechaCorta(f.fecha_cobro)}` : ""}</span>
                 </span>
-                <span className="shrink-0 tabular-nums text-slate-700">{money(f.monto, f.moneda)}</span>
+                <span className="shrink-0 tabular-nums text-slate-700">{money(f.monto, f.moneda)} <span className="text-[10px] text-slate-400">con IVA</span>{f.anterior && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">antes de nov.</span>}</span>
               </label>
             );
           })}

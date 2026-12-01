@@ -2,8 +2,8 @@
 -- 0109_abono_parcial_descuenta.sql   (requiere 0105)
 -- EL ABONO PARCIAL DESCUENTA LO QUE FALTA DE LA FACTURA (SIN PONER PORCENTAJES)
 --  * Cuando un pago se identifica como abono parcial, el % cobrado de la factura sube solo:
---    abono (con IVA) / total de la factura con IVA (lo de la factura sin IVA x 1.16).
---    Ej. factura de $10,000 + IVA = $11,600; abono de $4,640 -> lleva 40% cobrado, falta $6,960.
+--    abono (con IVA) / total de la factura (con IVA).
+--    Ej. factura de $11,600 con IVA; abono de $4,640 -> lleva 40% cobrado, falta $6,960.
 --  * Asi la cartera vencida y "por cobrar" muestran solo lo que realmente falta.
 --  * La factura no queda pagada con un abono parcial (maximo 99.99%) ni se pide la comision; queda pagada
 --    con el ultimo abono, como hasta ahora.
@@ -35,7 +35,7 @@ begin
   select * into v from public.ventas where id = new.venta_id;
   select * into m from public.conciliacion_movimientos where id = new.movimiento_id;
   if v.id is null or m.id is null or coalesce(v.monto, 0) <= 0 or v.porcentaje_cobrado >= 100 then return new; end if;
-  v_total := v.monto * 1.16;
+  v_total := v.monto; -- monto es el total de la factura (con IVA)
   -- Lo que queda del abono (si el mismo pago es abono de varias facturas, se van llenando en orden).
   v_resto := m.monto - coalesce((select sum(abono_monto) from public.conciliacion_facturas
                                   where movimiento_id = m.id and id <> new.id and abono_monto is not null), 0);
