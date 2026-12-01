@@ -13,6 +13,8 @@ export interface FacturaRec {
   factura: string | null;
   cliente: string;
   fecha_factura: string;
+  /** Factura de antes de noviembre capturada solo con folio y total. */
+  anterior?: boolean;
   monto: number;
   moneda: string;
 }
@@ -53,21 +55,21 @@ export async function cargarEntregas(supabase: SupabaseClient, vendedorId: strin
   if (error) return { entregas: [], error: error.message };
   const ids = (ents ?? []).map((e) => e.id as string);
   if (!ids.length) return { entregas: [], error: null };
-  const [{ data: pagos }, { data: recs }, { data: notas }] = await Promise.all([
+  const traerRecs = (cols: string) => supabase.from("factura_recepcion").select(cols).in("entrega_id", ids);
+  const [{ data: pagos }, recsQ, { data: notas }] = await Promise.all([
     supabase.from("cobro_pagos").select("id, entrega_id, fecha, monto, moneda, forma, referencia").in("entrega_id", ids).order("fecha"),
-    supabase
-      .from("factura_recepcion")
-      .select("id, entrega_id, pago_id, venta_id, estado, motivo, revisado_at, ventas(factura, fecha, monto, moneda, customers(nombre))")
-      .in("entrega_id", ids),
+    traerRecs("id, entrega_id, pago_id, venta_id, estado, motivo, revisado_at, ventas(factura, fecha, monto, moneda, anterior, customers(nombre))"),
     supabase.from("factura_entrega_notas").select("id, entrega_id, texto, autor_nombre, created_by, created_at").in("entrega_id", ids).order("created_at"),
   ]);
-  type R = { id: string; entrega_id: string; pago_id: string; venta_id: string; estado: EstadoRecepcion; motivo: string | null; revisado_at: string | null; ventas: { factura: string | null; fecha: string; monto: string | null; moneda: string; customers: { nombre: string } | null } | null };
+  // Sin la actualizacion 0108 no existe "anterior".
+  const recs = recsQ.error ? (await traerRecs("id, entrega_id, pago_id, venta_id, estado, motivo, revisado_at, ventas(factura, fecha, monto, moneda, customers(nombre))")).data : recsQ.data;
+  type R = { id: string; entrega_id: string; pago_id: string; venta_id: string; estado: EstadoRecepcion; motivo: string | null; revisado_at: string | null; ventas: { factura: string | null; fecha: string; anterior?: boolean; monto: string | null; moneda: string; customers: { nombre: string } | null } | null };
   const porPago = new Map<string, FacturaRec[]>();
   for (const r of (recs ?? []) as unknown as R[]) {
     const l = porPago.get(r.pago_id) ?? [];
     l.push({
       id: r.id, venta_id: r.venta_id, estado: r.estado, motivo: r.motivo, revisado_at: r.revisado_at,
-      factura: r.ventas?.factura ?? null, cliente: r.ventas?.customers?.nombre ?? "Cliente", fecha_factura: (r.ventas?.fecha ?? "").slice(0, 10),
+      factura: r.ventas?.factura ?? null, cliente: r.ventas?.customers?.nombre ?? "Cliente", fecha_factura: (r.ventas?.fecha ?? "").slice(0, 10), anterior: !!r.ventas?.anterior,
       monto: Number(r.ventas?.monto ?? 0), moneda: r.ventas?.moneda ?? "MXN",
     });
     porPago.set(r.pago_id, l);

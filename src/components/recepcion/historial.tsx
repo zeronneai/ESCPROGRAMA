@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import { notaEntregaAction, revisarFacturaAction } from "@/actions/recepcion";
 import { toast } from "@/components/feedback-global";
 import { Button, Card, Input } from "@/components/ui";
+import { enPeriodo, enRango, FILTRO_VACIO, FiltroFechas, type Filtro } from "@/components/filtro-fechas";
 import { fechaCorta, FORMAS_PAGO, type EntregaRec, type FacturaRec } from "@/lib/recepcion";
 import { money } from "@/lib/ventas";
 
@@ -35,18 +36,19 @@ export function EntregasHistorial({ entregas, modo, demo }: { entregas: EntregaR
   const [rechazo, setRechazo] = useState<{ id: string; motivo: string } | null>(null);
   const [nota, setNota] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>(FILTRO_VACIO);
   const finanzas = modo === "finanzas";
 
   const t = buscar.trim().toLowerCase();
-  const coincide = (f: FacturaRec, ref: string | null) => !t || [f.factura ?? "", f.cliente, ref ?? ""].some((x) => x.toLowerCase().includes(t));
+  const coincide = (f: FacturaRec, ref: string | null) => enPeriodo(f.fecha_factura, filtro.periodo, f.anterior) && enRango(f.fecha_factura, filtro) && (!t || [f.factura ?? "", f.cliente, ref ?? ""].some((x) => x.toLowerCase().includes(t)));
   const lista = useMemo(
     () =>
       entregas
-        .filter((e) => ver === "todas" || e.pagos.some((p) => p.facturas.some((f) => f.estado === "por_revisar")) || !!t)
+        .filter((e) => ver === "todas" || e.pagos.some((p) => p.facturas.some((f) => f.estado === "por_revisar")) || !!t || !!filtro.periodo || !!filtro.desde || !!filtro.hasta)
         .map((e) => ({ ...e, pagos: e.pagos.map((p) => ({ ...p, facturas: p.facturas.filter((f) => coincide(f, p.referencia)) })).filter((p) => p.facturas.length > 0) }))
-        .filter((e) => e.pagos.length > 0 || (!t && e.notasLista.length > 0)),
+        .filter((e) => e.pagos.length > 0 || (!t && !filtro.periodo && !filtro.desde && !filtro.hasta && e.notasLista.length > 0)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entregas, ver, t],
+    [entregas, ver, t, filtro],
   );
   const todas = entregas.flatMap((e) => e.pagos.flatMap((p) => p.facturas));
   const porRevisar = todas.filter((f) => f.estado === "por_revisar").length;
@@ -96,6 +98,7 @@ export function EntregasHistorial({ entregas, modo, demo }: { entregas: EntregaR
 
   return (
     <div className="space-y-3">
+      <FiltroFechas valor={filtro} onChange={setFiltro} etiquetaRango="Factura" contar={(p) => todas.filter((f) => enPeriodo(f.fecha_factura, p, f.anterior)).length} />
       <div className="flex flex-wrap items-center gap-2">
         <Input
           value={buscar}

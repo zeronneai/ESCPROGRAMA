@@ -11,26 +11,30 @@ import { fmtMonedas, porMoneda } from "@/lib/ventas";
 export default async function RecepcionFacturasVendedor() {
   const u = await requireRoles(["vendedor", "jefe_ventas"]);
   const supabase = await createClient();
-  const [{ data: ventas }, hist, { data: recs, error: eRec }] = await Promise.all([
+  const traerVentas = (cols: string) =>
     supabase
       .from("ventas")
-      .select("id, factura, fecha, fecha_cobro, monto, moneda, customers(nombre)")
+      .select(cols)
       .eq("vendedor_id", u.id)
       .eq("tipo", "venta")
       .is("cancelada_at", null)
       .gte("porcentaje_cobrado", 100)
       .not("factura", "is", null)
       .order("fecha", { ascending: false })
-      .limit(2000),
+      .limit(2000);
+  const [ventasQ, hist, { data: recs, error: eRec }] = await Promise.all([
+    traerVentas("id, factura, fecha, fecha_cobro, monto, moneda, anterior, customers(nombre)"),
     cargarEntregas(supabase, u.id),
     supabase.from("factura_recepcion").select("venta_id, estado").eq("vendedor_id", u.id).limit(5000),
   ]);
+  // Sin la actualizacion 0108 no existe "anterior".
+  const ventas = ventasQ.error ? (await traerVentas("id, factura, fecha, fecha_cobro, monto, moneda, customers(nombre)")).data : ventasQ.data;
   const vivas = new Set((recs ?? []).filter((r) => r.estado !== "rechazada").map((r) => r.venta_id as string));
   const rechazadas = new Set((recs ?? []).filter((r) => r.estado === "rechazada").map((r) => r.venta_id as string));
-  type V = { id: string; factura: string; fecha: string; fecha_cobro: string | null; monto: string | null; moneda: string; customers: { nombre: string } | null };
+  type V = { id: string; factura: string; fecha: string; fecha_cobro: string | null; monto: string | null; moneda: string; anterior?: boolean; customers: { nombre: string } | null };
   const disponibles: FacturaDisponible[] = ((ventas ?? []) as unknown as V[])
     .filter((v) => !vivas.has(v.id))
-    .map((v) => ({ id: v.id, factura: v.factura, cliente: v.customers?.nombre ?? "Cliente", fecha: v.fecha.slice(0, 10), fecha_cobro: v.fecha_cobro, monto: Number(v.monto ?? 0), moneda: v.moneda, rechazada: rechazadas.has(v.id) }));
+    .map((v) => ({ id: v.id, factura: v.factura, cliente: v.customers?.nombre ?? "Cliente", fecha: v.fecha.slice(0, 10), fecha_cobro: v.fecha_cobro, monto: Number(v.monto ?? 0), moneda: v.moneda, rechazada: rechazadas.has(v.id), anterior: !!v.anterior }));
   const enRevision = (recs ?? []).filter((r) => r.estado === "por_revisar").length;
   const recibidas = (recs ?? []).filter((r) => r.estado === "recibida").length;
   const sinTabla = !!eRec || !!hist.error;

@@ -17,8 +17,8 @@ import { money2 } from "@/lib/ventas";
  * se pide su comision aqui mismo y queda pagada con la fecha del abono. Si no la ha subido, el pago
  * queda apartado hasta que suba el PDF.
  */
-type Fila = { folio: string; tipo: "" | "anterior" | "nueva"; total: string };
-const filaVacia = (folio = ""): Fila => ({ folio, tipo: "", total: "" });
+type Fila = { folio: string; tipo: "" | "anterior" | "nueva"; total: string; fecha: string };
+const filaVacia = (folio = ""): Fila => ({ folio, tipo: "", total: "", fecha: "" });
 const normF = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovConc; onClose: () => void; today?: string; almacen?: boolean }) {
@@ -63,6 +63,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
   const sinEncontrar = filas.filter((f) => f.folio.trim() && facturas && !deFila(f)?.venta_id);
   const faltaTipo = sinEncontrar.filter((f) => !f.tipo);
   const faltaTotal = sinEncontrar.filter((f) => f.tipo === "anterior" && !(Number(f.total) > 0));
+  const faltaFecha = sinEncontrar.filter((f) => f.tipo === "anterior" && !(f.fecha && f.fecha < "2026-11-01"));
   // Suma con IVA: las de la bitacora (monto sin IVA) + el total neto de las anteriores.
   const suma = (facturas ?? []).reduce((a, f) => a + (f.monto ?? 0) * 1.16, 0) + sinEncontrar.filter((f) => f.tipo === "anterior").reduce((a, f) => a + (Number(f.total) || 0), 0);
   const tomar = () =>
@@ -70,7 +71,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
       if (!facturas) return;
       // Las de antes de noviembre se registran en la bitacora con su folio y total.
       for (const f of sinEncontrar.filter((x) => x.tipo === "anterior")) {
-        const r = await ventaAnteriorAction(f.folio, Number(f.total), mov.moneda === "USD" ? "USD" : "MXN");
+        const r = await ventaAnteriorAction(f.folio, Number(f.total), mov.moneda === "USD" ? "USD" : "MXN", f.fecha);
         if (!r.ok) return toast(r.error, "error");
       }
       // Primero la comision de las que se van a marcar pagadas.
@@ -101,7 +102,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
         <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-800">Este pago ya pasó los 7 días para identificarlo: la comisión de estas facturas baja 10% y se paga hasta la siguiente quincena.</p>
       )}
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        <b>Si la factura es de antes de noviembre</b>, solo pon el folio y el total neto (con IVA). <b>Si es de noviembre en adelante</b>, sube su PDF (si ya está en tu bitácora, solo pon el folio).
+        <b>Si la factura es de antes de noviembre</b>, solo pon el folio, la fecha y el total neto (con IVA). <b>Si es de noviembre en adelante</b>, sube su PDF (si ya está en tu bitácora, solo pon el folio).
       </div>
       {sugeridos.some((s) => !folios.some((f) => normF(f) === normF(s))) && (
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
@@ -149,14 +150,20 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                     ))}
                   </div>
                   {fila.tipo === "anterior" && (
-                    <label className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-700">
+                    <label className="flex items-center gap-2">
+                      Fecha de la factura
+                      <input type="date" max="2026-10-31" value={fila.fecha} onChange={(e) => cambiar(i, { fecha: e.target.value })} className={`rounded-md border px-2 py-1.5 text-sm ${fila.fecha && fila.fecha >= "2026-11-01" ? "border-red-400 bg-red-50" : "border-slate-300"}`} aria-label={`Fecha de la factura ${fila.folio}`} />
+                    </label>
+                    <label className="flex flex-wrap items-center gap-2">
                       Total neto (con IVA)
                       <span className="flex items-center rounded-md border border-slate-300 bg-white px-2">
                         <span className="text-slate-400">$</span>
                         <input type="number" min={0} step="0.01" value={fila.total} onChange={(e) => cambiar(i, { total: e.target.value })} className="w-32 px-1 py-1.5 text-right text-sm outline-none" placeholder="0.00" aria-label={`Total neto con IVA de ${fila.folio}`} />
                       </span>
-                      <span className="text-slate-500">No tienes que subir el PDF. Queda en tu bitácora como pagada y la puedes entregar en Recepción de facturas.</span>
                     </label>
+                    <span className="w-full text-slate-500">{fila.fecha && fila.fecha >= "2026-11-01" ? <b className="text-red-700">Esa fecha es de noviembre o después: esa factura se sube con su PDF.</b> : "No tienes que subir el PDF. Queda en tu bitácora como pagada y la puedes entregar en Recepción de facturas."}</span>
+                    </div>
                   )}
                   {fila.tipo === "nueva" && (
                     <div className="space-y-1.5">
@@ -221,9 +228,9 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
             <p className="text-xs text-amber-800">Las facturas suman {money2(suma, mov.moneda)} con IVA y el abono es de {money2(mov.monto, mov.moneda)}. Revisa que estén todas.</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={tomar} loading={pend} disabled={faltaComision || faltaTipo.length > 0 || faltaTotal.length > 0}>Identificar pago</Button>
+            <Button type="button" onClick={tomar} loading={pend} disabled={faltaComision || faltaTipo.length > 0 || faltaTotal.length > 0 || faltaFecha.length > 0}>Identificar pago</Button>
             {faltaTipo.length > 0 && <span className="text-xs text-amber-800">Dime si {faltaTipo.map((f) => f.folio).join(", ")} es de antes de noviembre o de noviembre en adelante.</span>}
-            {!faltaTipo.length && faltaTotal.length > 0 && <span className="text-xs text-amber-800">Pon el total neto (con IVA) de {faltaTotal.map((f) => f.folio).join(", ")}.</span>}
+            {!faltaTipo.length && (faltaTotal.length > 0 || faltaFecha.length > 0) && <span className="text-xs text-amber-800">Pon la fecha (antes de noviembre) y el total neto (con IVA) de {[...new Set([...faltaFecha, ...faltaTotal].map((f) => f.folio))].join(", ")}.</span>}
             {faltaComision && (
               <span className="text-xs text-amber-800">
                 Para marcarla pagada falta:{" "}

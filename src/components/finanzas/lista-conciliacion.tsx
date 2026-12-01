@@ -7,6 +7,7 @@ import { marcarPagadaConciliacionAction, marcarPrevioAction, quitarPrevioAction,
 import { IdentificarPara, TomarPago } from "@/components/finanzas/tomar-pago";
 import { toast } from "@/components/feedback-global";
 import { Card, Input } from "@/components/ui";
+import { enPeriodo, enRango, FILTRO_VACIO, FiltroFechas, type Filtro, type Periodo } from "@/components/filtro-fechas";
 import { diasRestantes, type MovConc } from "@/lib/conciliaciones";
 import { money2 } from "@/lib/ventas";
 
@@ -34,6 +35,9 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
   const vends = useMemo(() => [...new Set(movs.map(quien).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b)), [movs]);
   const [buscar, setBuscar] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>(FILTRO_VACIO);
+  // Un pago es "de facturas antes de noviembre" si alguna de sus facturas lo es (o se identifico antes del portal).
+  const dePeriodo = (m: MovConc, p: Periodo) => !p || (p === "antes" && m.previo && m.facturas.every((f) => !f.fecha_factura)) || m.facturas.some((f) => enPeriodo(f.fecha_factura, p, f.anterior));
   const cuentas = useMemo(() => [...new Map(movs.map((m) => [`${m.banco}|${m.cuenta ?? ""}`, m])).values()], [movs]);
   const t = buscar.trim().toLowerCase();
   const tn = Number(t.replace(/[$,\s]/g, ""));
@@ -44,6 +48,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
     if (ver === "previos" && !m.previo) return false;
     if (ver === "mios" && m.vendedor_id !== uid) return false;
     if (cuenta && `${m.banco}|${m.cuenta ?? ""}` !== cuenta) return false;
+    if (!dePeriodo(m, filtro.periodo) || !enRango(m.fecha, filtro)) return false;
     if (vend && quien(m) !== vend) return false;
     if (t && !(m.descripcion.toLowerCase().includes(t) || (m.referencia ?? "").toLowerCase().includes(t) || m.facturas.some((f) => f.folio.toLowerCase().includes(t)) || (tn > 0 && Math.abs(m.monto - tn) < 1))) return false;
     return true;
@@ -100,6 +105,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
           {["MXN", "USD"].map((mon) => { const t2 = lista.filter((m) => m.moneda === mon).reduce((a, m) => a + m.monto, 0); return t2 ? `$${t2.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${mon === "USD" ? " USD" : ""}` : null; }).filter(Boolean).join(" · ")}
         </p>
       )}
+      <FiltroFechas valor={filtro} onChange={setFiltro} etiquetaRango="Pago" contar={(p) => movs.filter((m) => dePeriodo(m, p)).length} />
       <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por nombre, folio o monto (ej. 5962.40)" />
       {lista.length === 0 && <Card className="text-sm text-slate-600">{ver === "libres" ? "No hay abonos sin identificar." : "No hay abonos en esta vista."}</Card>}
       <Card className="divide-y divide-slate-100 p-0">

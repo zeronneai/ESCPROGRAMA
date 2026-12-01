@@ -231,14 +231,16 @@ export async function sinAbonosHoyAction(id: string, quitar = false): Promise<Re
 }
 
 /** Factura de antes de noviembre que no esta en la bitacora: se registra solo con folio y total neto (con IVA). */
-export async function ventaAnteriorAction(folio: string, total: number, moneda: "MXN" | "USD"): Promise<Result<{ id: string }>> {
+export async function ventaAnteriorAction(folio: string, total: number, moneda: "MXN" | "USD", fecha: string): Promise<Result<{ id: string }>> {
   await requireUser();
   const f = z.string().trim().min(2, "Pon el folio").max(40).safeParse(folio);
   const t = z.number().positive("Pon el total neto (con IVA)").max(999_999_999).safeParse(total);
   if (!f.success) return { ok: false, error: f.error.issues[0].message };
   if (!t.success) return { ok: false, error: `${f.data}: pon el total neto (con IVA)` };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? "")) return { ok: false, error: `${f.data}: pon la fecha de la factura` };
+  if (fecha >= "2026-11-01") return { ok: false, error: `${f.data}: la fecha es de noviembre o después; esa factura se sube con su PDF.` };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("venta_anterior_crear", { p_folio: f.data, p_total: t.data, p_moneda: moneda === "USD" ? "USD" : "MXN" });
+  const { data, error } = await supabase.rpc("venta_anterior_crear", { p_folio: f.data, p_total: t.data, p_moneda: moneda === "USD" ? "USD" : "MXN", p_fecha: fecha });
   if (error) return { ok: false, error: /venta_anterior_crear/.test(error.message) ? "Falta correr la actualización 0108 en la base." : friendlyError(error.message) };
   revalidar();
   return { ok: true, id: String(data) };

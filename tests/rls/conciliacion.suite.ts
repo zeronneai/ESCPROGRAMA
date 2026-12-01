@@ -89,11 +89,12 @@ export function conciliacionSuite() {
       const m = (await q(w.seller1, "select id from public.conciliacion_movimientos where descripcion=$1", [`SPEI ANT-${tag}`])).rows[0].id;
       expect(await failure(q(aux, "select public.venta_anterior_crear($1, $2)", [`A-${tag}`, 2320]))).toMatch(/Solo los vendedores/);
       expect(await failure(q(w.seller1, "select public.venta_anterior_crear($1, $2)", [`A-${tag}`, 0]))).toMatch(/total neto/);
-      const id = (await q(w.seller1, "select public.venta_anterior_crear($1, $2) id", [`a-${tag}`, 2320])).rows[0].id;
+      expect(await failure(q(w.seller1, "select public.venta_anterior_crear($1, $2, 'MXN', '2026-11-05')", [`A-${tag}`, 2320]))).toMatch(/antes de noviembre/);
+      const id = (await q(w.seller1, "select public.venta_anterior_crear($1, $2, 'MXN', '2026-10-15') id", [`a-${tag}`, 2320])).rows[0].id;
       // No se duplica
       expect((await q(w.seller1, "select public.venta_anterior_crear($1, $2) id", [`A ${tag}`, 2320])).rows[0].id).toBe(id);
       const v = (await q(w.seller1, "select vendedor_id, fecha::text, monto::float, anterior from public.ventas where id=$1", [id])).rows[0];
-      expect(v).toMatchObject({ vendedor_id: w.ids.s1, fecha: "2026-10-31", monto: 2000, anterior: true });
+      expect(v).toMatchObject({ vendedor_id: w.ids.s1, fecha: "2026-10-15", monto: 2000, anterior: true });
       const r = (await q(w.seller1, "select public.conciliacion_tomar($1, $2) r", [m, [`A-${tag}`]])).rows[0].r;
       expect(r[0].estado).toBe("pagada");
       expect((await q(w.seller1, "select porcentaje_cobrado::int p, fecha_cobro::text f from public.ventas where id=$1", [id])).rows[0]).toEqual({ p: 100, f: "2026-11-20" });

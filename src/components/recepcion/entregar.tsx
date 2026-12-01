@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { entregarFacturasAction } from "@/actions/recepcion";
 import { toast } from "@/components/feedback-global";
+import { enPeriodo, enRango, FILTRO_VACIO, FiltroFechas, type Filtro } from "@/components/filtro-fechas";
 import { Button, Card, Input, Select } from "@/components/ui";
 import { fechaCorta, FORMAS_PAGO, type FormaPago } from "@/lib/recepcion";
 import { money } from "@/lib/ventas";
@@ -17,6 +18,8 @@ export interface FacturaDisponible {
   monto: number;
   moneda: string;
   rechazada: boolean;
+  /** Factura de antes de noviembre capturada solo con folio y total. */
+  anterior?: boolean;
   /** Pesos por dolar (ventas en USD). */
   tc?: number | null;
 }
@@ -41,6 +44,7 @@ export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponib
   const router = useRouter();
   const [pend, start] = useTransition();
   const [buscar, setBuscar] = useState("");
+  const [filtro, setFiltro] = useState<Filtro>(FILTRO_VACIO);
   const [sel, setSel] = useState<string[]>([]);
   const [pagos, setPagos] = useState<Pago[]>([]);
   const [asig, setAsig] = useState<Record<string, number>>({});
@@ -50,8 +54,8 @@ export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponib
   const porId = useMemo(() => new Map(facturas.map((f) => [f.id, f])), [facturas]);
   const visibles = useMemo(() => {
     const t = buscar.trim().toLowerCase();
-    return t ? facturas.filter((f) => [f.factura, f.cliente].some((x) => x.toLowerCase().includes(t))) : facturas;
-  }, [facturas, buscar]);
+    return facturas.filter((f) => enPeriodo(f.fecha, filtro.periodo, f.anterior) && enRango(f.fecha, filtro) && (!t || [f.factura, f.cliente].some((x) => x.toLowerCase().includes(t))));
+  }, [facturas, buscar, filtro]);
   const elegidas = sel.map((id) => porId.get(id)!).filter(Boolean);
   const sinPago = elegidas.filter((f) => asig[f.id] == null);
   const sumaPago = (k: number) => elegidas.filter((f) => asig[f.id] === k).reduce((a, f) => a + f.monto, 0);
@@ -138,6 +142,7 @@ export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponib
           <span className="text-sm text-slate-500">{sel.length} de {facturas.length}</span>
         </div>
         <div className="flex gap-2">
+          <FiltroFechas valor={filtro} onChange={setFiltro} etiquetaRango="Factura" contar={(p) => facturas.filter((f) => enPeriodo(f.fecha, p, f.anterior)).length} />
           <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por folio o cliente" />
           <Button type="button" variant="secondary" className="shrink-0 text-xs" onClick={() => setSel((s) => [...new Set([...s, ...visibles.map((v) => v.id)])])}>Todas</Button>
         </div>

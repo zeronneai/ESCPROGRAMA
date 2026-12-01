@@ -8,6 +8,9 @@ export interface FacturaConc {
   marco_pagada: boolean;
   pagada: boolean; // la venta ya esta pagada (por este abono o antes)
   parcial?: boolean; // el abono se ligo como parcial (la factura sigue sin pagarse)
+  /** Fecha de la factura (si esta en el portal) y si se capturo como anterior a noviembre. */
+  fecha_factura?: string | null;
+  anterior?: boolean;
 }
 export interface MovConc {
   id: string;
@@ -60,13 +63,14 @@ export async function cargarMovimientos(supabase: SupabaseClient, opts: { concil
   const facts = new Map<string, FacturaConc[]>();
   for (let i = 0; i < ids.length; i += 300) {
     const traer = (cols: string) => supabase.from("conciliacion_facturas").select(cols).in("movimiento_id", ids.slice(i, i + 300));
-    let r = await traer("id, movimiento_id, folio, venta_id, vendedor_id, marco_pagada, parcial, ventas(porcentaje_cobrado)");
+    let r = await traer("id, movimiento_id, folio, venta_id, vendedor_id, marco_pagada, parcial, ventas(porcentaje_cobrado, fecha, anterior)");
+    if (r.error) r = await traer("id, movimiento_id, folio, venta_id, vendedor_id, marco_pagada, parcial, ventas(porcentaje_cobrado, fecha)");
     if (r.error) r = await traer("id, movimiento_id, folio, venta_id, vendedor_id, marco_pagada, ventas(porcentaje_cobrado)");
     const fs = r.data;
-    type F = { id: string; movimiento_id: string; folio: string; venta_id: string | null; vendedor_id: string; marco_pagada: boolean; parcial?: boolean; ventas: { porcentaje_cobrado: string } | null };
+    type F = { id: string; movimiento_id: string; folio: string; venta_id: string | null; vendedor_id: string; marco_pagada: boolean; parcial?: boolean; ventas: { porcentaje_cobrado: string; fecha?: string; anterior?: boolean } | null };
     for (const f of (fs ?? []) as unknown as F[]) {
       const l = facts.get(f.movimiento_id) ?? [];
-      l.push({ id: f.id, folio: f.folio, venta_id: f.venta_id, vendedor_id: f.vendedor_id, marco_pagada: f.marco_pagada, pagada: Number(f.ventas?.porcentaje_cobrado ?? 0) >= 100, parcial: !!f.parcial });
+      l.push({ id: f.id, folio: f.folio, venta_id: f.venta_id, vendedor_id: f.vendedor_id, marco_pagada: f.marco_pagada, pagada: Number(f.ventas?.porcentaje_cobrado ?? 0) >= 100, parcial: !!f.parcial, fecha_factura: f.ventas?.fecha?.slice(0, 10) ?? null, anterior: !!f.ventas?.anterior });
       facts.set(f.movimiento_id, l);
     }
   }
