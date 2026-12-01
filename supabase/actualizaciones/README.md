@@ -129,6 +129,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 112 | `0117_pegatron_codigos_inventario.sql` | **Pegatron: ligar número de parte con nuestros códigos**: inventario al momento de todo el kárdex; la jefa y el comprador ligan cada parte una vez y queda guardado. |
 | 113 | `0118_inventario_conteo_manual.sql` | **Corregir el inventario a mano**: el comprador o la jefa ponen cuánto hay de verdad; de ahí solo se descuenta lo facturado. |
 | 114 | `0119_pegatron_compras.sql` | **Pegatron: "Ya lo pedí" con cantidad**: queda como compra pendiente de recibir; al marcar "Ya llegó" se suma al inventario. |
+| 115 | `0120_pegatron_factor.sql` | **Pegatron: conversión de unidades**: piezas nuestras por cada unidad de Pegatron (microfibras: 36 por paquete). |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

@@ -121,7 +121,7 @@ export async function articuloEscAction(lineaId: string, articulo: string): Prom
 }
 
 /** El comprador: hay en inventario (se surte del almacen y ya no sale por pedir), o quitarlo. */
-export async function hayInventarioPegatronAction(lineas: string[], si: boolean, cantidad?: number | null, /** Nuestro codigo (si es uno solo): lo contado tambien corrige el inventario del sistema. */ clave?: string | null): Promise<Result<{ surtido: number; falta: number }>> {
+export async function hayInventarioPegatronAction(lineas: string[], si: boolean, cantidad?: number | null, /** Nuestro codigo (si es uno solo): lo contado tambien corrige el inventario del sistema. */ clave?: string | null, /** Piezas nuestras por unidad de Pegatron (lo contado viene en unidades de Pegatron). */ factor?: number | null): Promise<Result<{ surtido: number; falta: number }>> {
   const u = await requireUser();
   if (u.rol !== "comprador") return { ok: false, error: "Solo el comprador marca lo que hay en inventario." };
   const ids = z.array(uuid).min(1).max(500).safeParse(lineas);
@@ -150,19 +150,22 @@ export async function hayInventarioPegatronAction(lineas: string[], si: boolean,
   }
   // Lo que se conto es el inventario real de ese codigo: se guarda tambien como inventario del sistema
   // (asi "hay al momento" y "hay X en inventario" dicen lo mismo).
-  if (si && cantidad != null && clave?.trim()) await supabase.rpc("inventario_conteo_guardar", { p_clave: clave.trim(), p_existencia: cantidad });
+  if (si && cantidad != null && clave?.trim()) await supabase.rpc("inventario_conteo_guardar", { p_clave: clave.trim(), p_existencia: cantidad * (factor && factor > 0 ? factor : 1) });
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true, surtido, falta: Math.max(0, total - surtido) };
 }
 
 /** Jefa de ventas o comprador: ligar el numero de parte de Pegatron con nuestros codigos (separados por coma). */
-export async function ligarPartePegatronAction(parte: string, claves: string): Promise<Result> {
+export async function ligarPartePegatronAction(parte: string, claves: string, factor?: number | null): Promise<Result> {
   const u = await requireUser();
   if (u.rol !== "comprador" && u.rol !== "jefe_ventas") return { ok: false, error: "Solo la jefa de ventas o el comprador ligan los códigos." };
   const lista = [...new Set(String(claves ?? "").split(/[,;\n]+/).map((c) => c.trim().toUpperCase()).filter(Boolean))].slice(0, 20);
   const supabase = await createClient();
-  const { error } = await supabase.rpc("pegatron_parte_guardar", { p_parte: parte, p_claves: lista });
-  if (error) return { ok: false, error: /pegatron_parte_guardar/.test(error.message) ? "Falta correr la actualización 0117 en la base." : sinTablas(error.message) };
+  if (factor != null && !(factor > 0)) return { ok: false, error: "Las piezas por unidad deben ser mayores a 0." };
+  let { error } = await supabase.rpc("pegatron_parte_guardar", { p_parte: parte, p_claves: lista, ...(factor != null ? { p_factor: factor } : {}) });
+  // Sin la 0120 la funcion no acepta el factor.
+  if (error && /p_factor|function/i.test(error.message) && (factor ?? 1) === 1) ({ error } = await supabase.rpc("pegatron_parte_guardar", { p_parte: parte, p_claves: lista }));
+  if (error) return { ok: false, error: /p_factor/.test(error.message) ? "Falta correr la actualización 0120 en la base." : /pegatron_parte_guardar/.test(error.message) ? "Falta correr la actualización 0117 en la base." : sinTablas(error.message) };
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true };
 }

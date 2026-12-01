@@ -49,7 +49,7 @@ export function LineasPegatron({ lineas, rol, inv }: { lineas: LineaPeg[]; rol: 
     setBusy(l.id);
     setError(null);
     const cl = inv?.[l.id]?.claves ?? [];
-    const r = await hayInventarioPegatronAction([l.id], !l.de_inventario, l.de_inventario ? null : v, cl.length === 1 ? cl[0] : null);
+    const r = await hayInventarioPegatronAction([l.id], !l.de_inventario, l.de_inventario ? null : v, cl.length === 1 ? cl[0] : null, inv?.[l.id]?.factor ?? 1);
     setBusy(null);
     if (!r.ok) setError(r.error);
     else router.refresh();
@@ -107,8 +107,9 @@ export function LineasPegatron({ lineas, rol, inv }: { lineas: LineaPeg[]; rol: 
                     <div className="mt-1 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs ring-1 ring-slate-200">
                       <p className="mb-0.5 font-semibold text-slate-600">Nuestro código · hay al momento</p>
                       {x.items.map((i) => (
-                        <p key={i.clave} className="flex justify-between gap-3"><span className="truncate"><span className="font-mono font-semibold">{i.clave}</span>{i.nombre ? <span className="text-slate-500"> · {i.nombre.slice(0, 40)}</span> : null}{i.alias?.length ? <span className="text-slate-400"> · Pegatron: <span className="font-mono">{i.alias.join(", ")}</span></span> : null}</span><b className="tabular-nums">{fmt(Math.max(0, i.existencia))}</b></p>
+                        <p key={i.clave} className="flex justify-between gap-3"><span className="truncate"><span className="font-mono font-semibold">{i.clave}</span>{i.nombre ? <span className="text-slate-500"> · {i.nombre.slice(0, 40)}</span> : null}{i.alias?.length ? <span className="text-slate-400"> · Pegatron: <span className="font-mono">{i.alias.join(", ")}</span></span> : null}</span><b className="tabular-nums">{fmt(Math.max(0, i.existencia))}{x.factor !== 1 ? ` pz = ${fmt(Math.floor((Math.max(0, i.existencia) / x.factor) * 100) / 100)} ${(l.unidad ?? "").toLowerCase()}` : ""}</b></p>
                       ))}
+                      {x.factor !== 1 && <p className="text-[10px] text-slate-500">1 {(l.unidad ?? "unidad").toLowerCase()} de Pegatron = {fmt(x.factor)} piezas nuestras</p>}
                       {puede && <button type="button" onClick={() => setLigar((y) => ({ ...y, [l.id]: x.claves.join(", ") }))} className="mt-0.5 text-[11px] text-brand-700 underline">Cambiar código</button>}
                     </div>
                   ) : puede ? (

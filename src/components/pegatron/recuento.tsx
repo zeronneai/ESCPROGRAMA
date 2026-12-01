@@ -21,6 +21,7 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
   const [hay, setHay] = useState<Record<string, string>>({});
   const key = (f: FilaRecuento) => f.key;
   const [ligando, setLigando] = useState<Record<string, string | undefined>>({});
+  const [factorTxt, setFactorTxt] = useState<Record<string, string>>({});
   const [conteo, setConteo] = useState<{ clave: string; v: string } | null>(null);
   const guardarConteo = (clave: string, quitar = false) =>
     correr(`${clave}:conteo`, async () => {
@@ -34,7 +35,8 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
     });
   const ligar = (f: FilaRecuento) =>
     correr(`${key(f)}:ligar`, async () => {
-      const r = await ligarPartePegatronAction(f.parte ?? f.articulo, ligando[key(f)] ?? "");
+      const fx = factorTxt[key(f)];
+      const r = await ligarPartePegatronAction(f.parte ?? f.articulo, ligando[key(f)] ?? "", fx === undefined || fx === "" ? null : Number(fx));
       if (!r.ok) return void toast(r.error, "error");
       toast(`Listo: ${f.parte ?? f.articulo} quedó ligado. La próxima vez sale solo.`, "success");
       setLigando((x) => ({ ...x, [key(f)]: undefined }));
@@ -59,7 +61,7 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
       const v = Number(hay[key(f)] ?? "");
       if (!(v > 0)) return void toast(`Escribe cuántos hay de ${f.articulo}`, "error");
       const cl = inventario?.[key(f)]?.claves ?? [];
-      const r = await hayInventarioPegatronAction(f.lineas, true, v, cl.length === 1 ? cl[0] : null);
+      const r = await hayInventarioPegatronAction(f.lineas, true, v, cl.length === 1 ? cl[0] : null, inventario?.[key(f)]?.factor ?? 1);
       if (!r.ok) return void toast(r.error, "error");
       toast(r.falta > 0 ? `${f.articulo}: se surten ${fmt(r.surtido)} del inventario y faltan ${fmt(r.falta)} por pedir` : `${f.articulo}: se surte todo del inventario (${fmt(Math.min(v, pide))})`, "success");
       setHay((h) => ({ ...h, [key(f)]: "" }));
@@ -86,8 +88,13 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
           {filas.map((f) => {
             const k = key(f);
             const lig = inventario?.[k];
-            const totalInv = lig?.items.length ? lig.items.reduce((a, i) => a + Math.max(0, i.existencia), 0) : null;
-            const inv = totalInv != null ? { existencia: totalInv, um: lig!.items[0]?.um ?? null } : undefined;
+            // Nuestro inventario va en piezas; Pegatron puede pedir en otra unidad (ej. paquete de 36).
+            const factor = lig?.factor && lig.factor > 0 ? lig.factor : 1;
+            const totalPz = lig?.items.length ? lig.items.reduce((a, i) => a + Math.max(0, i.existencia), 0) : null;
+            const totalInv = totalPz != null ? Math.floor((totalPz / factor) * 1000) / 1000 : null;
+            const uPeg = (f.cantidades[0]?.unidad ?? "").toLowerCase();
+            const enPeg = (pz: number) => fmt(Math.floor((Math.max(0, pz) / factor) * 100) / 100);
+            const inv = totalInv != null ? { existencia: Math.floor(totalInv), um: lig!.items[0]?.um ?? null } : undefined;
             const pide = f.cantidades.reduce((a, c) => a + c.total, 0);
             const editando = ligando[k] !== undefined;
             const unidad = f.cantidades[0]?.unidad ?? "";
@@ -119,6 +126,10 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                           aria-label={`Nuestro código para ${f.articulo}`}
                         />
                         <p className="text-[10px] text-slate-500">Si son varios (ej. colores), sepáralos con coma.</p>
+                        <label className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                          Piezas nuestras por cada {uPeg || "unidad"} de Pegatron
+                          <input type="number" min={0} step="any" value={factorTxt[k] ?? String(factor)} onChange={(e) => setFactorTxt((x) => ({ ...x, [k]: e.target.value }))} className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-right text-xs" aria-label="Piezas por unidad de Pegatron" />
+                        </label>
                         <div className="flex gap-1.5">
                           <Button type="button" className="px-2.5 py-1 text-xs" loading={es(`${k}:ligar`)} onClick={() => void ligar(f)}>Guardar</Button>
                           <button type="button" onClick={() => setLigando((x) => ({ ...x, [k]: undefined }))} className="px-1.5 text-slate-500 underline">Cancelar</button>
@@ -136,9 +147,9 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                                   <Button type="button" className="px-2 py-0.5 text-[11px]" loading={es(`${i.clave}:conteo`)} onClick={() => void guardarConteo(i.clave)}>OK</Button>
                                 </span>
                               ) : puedeLigar ? (
-                                <button type="button" title="Corregir cuánto hay" onClick={() => setConteo({ clave: i.clave, v: String(Math.max(0, i.existencia)) })} className={`shrink-0 rounded px-1 font-bold tabular-nums hover:bg-brand-50 hover:underline ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))} ✎</button>
+                                <button type="button" title="Corregir cuánto hay (en piezas nuestras)" onClick={() => setConteo({ clave: i.clave, v: String(Math.max(0, i.existencia)) })} className={`shrink-0 rounded px-1 font-bold tabular-nums hover:bg-brand-50 hover:underline ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))}{factor !== 1 ? <span className="font-normal text-slate-500"> pz = </span> : null}{factor !== 1 ? `${enPeg(i.existencia)} ${uPeg}` : ""} ✎</button>
                               ) : (
-                                <span className={`shrink-0 font-bold tabular-nums ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))}</span>
+                                <span className={`shrink-0 font-bold tabular-nums ${i.existencia > 0 ? "text-slate-900" : "text-red-700"}`}>{fmt(Math.max(0, i.existencia))}{factor !== 1 ? <span className="font-normal text-slate-500"> pz = </span> : null}{factor !== 1 ? `${enPeg(i.existencia)} ${uPeg}` : ""}</span>
                               )}
                             </p>
                             {!!i.alias?.length && <p className="text-[10px] text-slate-500">Clave Pegatron en el kárdex: <span className="font-mono">{i.alias.join(", ")}</span> (ya va sumada)</p>}
@@ -150,7 +161,8 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                             )}
                           </div>
                         ))}
-                        {lig.items.length > 1 && <p className="flex justify-between border-t border-slate-100 pt-0.5 font-semibold"><span>Total</span><span className="tabular-nums">{fmt(totalInv!)}</span></p>}
+                        {(lig.items.length > 1 || factor !== 1) && <p className="flex justify-between border-t border-slate-100 pt-0.5 font-semibold"><span>Total</span><span className="tabular-nums">{fmt(totalPz!)}{factor !== 1 ? ` pz = ${enPeg(totalPz!)} ${uPeg}` : ""}</span></p>}
+                        {factor !== 1 && <p className="text-[10px] text-slate-500">1 {uPeg || "unidad"} de Pegatron = {fmt(factor)} piezas nuestras</p>}
                         <p className={`font-semibold ${totalInv! >= pide ? "text-green-700" : totalInv! > 0 ? "text-amber-700" : "text-red-700"}`}>{totalInv! >= pide ? "Sí alcanza" : totalInv! > 0 ? "No alcanza todo" : "Sin existencia"}</p>
                         {puedeLigar && <button type="button" onClick={() => setLigando((x) => ({ ...x, [k]: lig.claves.join(", ") }))} className="text-[11px] text-brand-700 underline">Cambiar código</button>}
                       </div>
