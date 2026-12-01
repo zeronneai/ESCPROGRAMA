@@ -1,4 +1,4 @@
--- Revisa que actualizaciones (0059 a 0107) ya estan corridas en la base.
+-- Revisa que actualizaciones (0059 a 0108) ya estan corridas en la base.
 -- Pegalo en el SQL Editor de Supabase y presiona Run. No cambia nada, solo consulta.
 select actualizacion,
        case when ya then 'Ya está corrida' else 'FALTA correrla' end as estado
@@ -51,6 +51,7 @@ from (values
   ('0104 Pantalla de metas en vivo', to_regprocedure('public.metas_pantalla_extra()') is not null),
   ('0105 Abonos parciales', exists (select 1 from information_schema.columns where table_schema='public' and table_name='conciliacion_facturas' and column_name='parcial')),
   ('0106 Kardex planeacion', exists (select 1 from information_schema.tables where table_schema='public' and table_name='plan_movimientos')),
-  ('0107 Recurrentes locales', exists (select 1 from public.plan_proveedores where origen = 'local'))
+  ('0107 Recurrentes locales', exists (select 1 from public.plan_proveedores where origen = 'local')),
+  ('0108 Facturas anteriores', exists (select 1 from pg_proc where proname = 'venta_anterior_crear'))
 ) as x(actualizacion, ya)
 order by actualizacion;

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { buscarFacturasAction, tomarPagoAction, type FacturaBuscada } from "@/actions/conciliaciones";
+import { buscarFacturasAction, tomarPagoAction, ventaAnteriorAction, type FacturaBuscada } from "@/actions/conciliaciones";
 import { comisionesVentaAction } from "@/actions/ventas";
 import { toast } from "@/components/feedback-global";
 import { FacturaForm } from "@/components/almacen/factura-form";
@@ -11,27 +11,34 @@ import { ComisionEditor, completa, filaDe, payloadDe, type FilaCom } from "@/com
 import { diasRestantes, foliosSugeridos, type MovConc } from "@/lib/conciliaciones";
 import { money2 } from "@/lib/ventas";
 
-const partir = (s: string) => s.split(/[\s,;]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
 
 /**
  * El vendedor dice que facturas paga este abono. Si la factura ya esta en su bitacora y no esta pagada,
  * se pide su comision aqui mismo y queda pagada con la fecha del abono. Si no la ha subido, el pago
  * queda apartado hasta que suba el PDF.
  */
+type Fila = { folio: string; tipo: "" | "anterior" | "nueva"; total: string };
+const filaVacia = (folio = ""): Fila => ({ folio, tipo: "", total: "" });
+const normF = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
 export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovConc; onClose: () => void; today?: string; almacen?: boolean }) {
   const router = useRouter();
   const [pend, start] = useTransition();
-  const [texto, setTexto] = useState("");
+  const [filas, setFilas] = useState<Fila[]>([filaVacia()]);
   const [buscando, setBuscando] = useState(false);
   const [facturas, setFacturas] = useState<(FacturaBuscada & { filas: FilaCom[]; parcial: boolean })[] | null>(null);
   const sugeridos = foliosSugeridos(mov.descripcion);
-  const [subir, setSubir] = useState(false);
+  const [subirPara, setSubirPara] = useState<number | null>(null);
 
-  const revisar = async (t = texto) => {
-    const folios = partir(t);
-    if (!folios.length) return toast("Escribe el folio de la factura que paga este abono", "error");
+  const folios = [...new Set(filas.map((f) => f.folio.trim().toUpperCase()).filter(Boolean))];
+  const cambiar = (i: number, cambio: Partial<Fila>) => {
+    setFilas((x) => x.map((f, j) => (j === i ? { ...f, ...cambio } : f)));
+    if (cambio.folio !== undefined) setFacturas(null);
+  };
+  const revisar = async (lista = folios) => {
+    if (!lista.length) return toast("Escribe el folio de la factura que paga este abono", "error");
     setBuscando(true);
-    const r = await buscarFacturasAction(folios);
+    const r = await buscarFacturasAction(lista);
     setBuscando(false);
     if (!r.ok) return toast(r.error, "error");
     // Si el abono no alcanza para lo que falta de la factura (con IVA), se sugiere "abono parcial".
@@ -41,24 +48,37 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
       return { ...f, filas: f.lineas.map(filaDe), parcial: una && !!f.venta_id && !f.pagada && falta != null && mov.monto < falta - 1 };
     }));
   };
-  const agregar = (f: string) => {
-    const t = [...new Set([...partir(texto), f])].join(", ");
-    setTexto(t);
+  const agregar = (folio: string) => {
+    if (folios.some((f) => normF(f) === normF(folio))) return;
+    setFilas((x) => {
+      const vacia = x.findIndex((f) => !f.folio.trim());
+      return vacia >= 0 ? x.map((f, j) => (j === vacia ? { ...f, folio } : f)) : [...x, filaVacia(folio)];
+    });
     setFacturas(null);
   };
+  const deFila = (f: Fila) => facturas?.find((x) => normF(x.folio) === normF(f.folio));
   const porCobrar = (facturas ?? []).filter((f) => f.venta_id && !f.pagada && !f.parcial);
   const incompletas: { folio: string; x: FilaCom | null }[] = porCobrar.flatMap((f): { folio: string; x: FilaCom | null }[] => (f.filas.length ? f.filas.filter((x) => !completa(x)).map((x) => ({ folio: f.folio, x })) : [{ folio: f.folio, x: null }]));
   const faltaComision = incompletas.length > 0;
-  const suma = (facturas ?? []).reduce((a, f) => a + (f.monto ?? 0), 0);
+  const sinEncontrar = filas.filter((f) => f.folio.trim() && facturas && !deFila(f)?.venta_id);
+  const faltaTipo = sinEncontrar.filter((f) => !f.tipo);
+  const faltaTotal = sinEncontrar.filter((f) => f.tipo === "anterior" && !(Number(f.total) > 0));
+  // Suma con IVA: las de la bitacora (monto sin IVA) + el total neto de las anteriores.
+  const suma = (facturas ?? []).reduce((a, f) => a + (f.monto ?? 0) * 1.16, 0) + sinEncontrar.filter((f) => f.tipo === "anterior").reduce((a, f) => a + (Number(f.total) || 0), 0);
   const tomar = () =>
     start(async () => {
       if (!facturas) return;
+      // Las de antes de noviembre se registran en la bitacora con su folio y total.
+      for (const f of sinEncontrar.filter((x) => x.tipo === "anterior")) {
+        const r = await ventaAnteriorAction(f.folio, Number(f.total), mov.moneda === "USD" ? "USD" : "MXN");
+        if (!r.ok) return toast(r.error, "error");
+      }
       // Primero la comision de las que se van a marcar pagadas.
       for (const f of porCobrar) {
         const r = await comisionesVentaAction(f.venta_id!, f.filas.map(payloadDe));
         if (!r.ok) return toast(`${f.folio}: ${r.error}`, "error");
       }
-      const r = await tomarPagoAction(mov.id, facturas.map((f) => f.folio), undefined, facturas.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio));
+      const r = await tomarPagoAction(mov.id, folios, undefined, facturas.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio));
       if (!r.ok) return toast(r.error, "error");
       const pagadas = r.resultado.filter((x) => x.estado === "pagada").length;
       const pendientes = r.resultado.filter((x) => x.estado === "pendiente").length;
@@ -80,66 +100,99 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
       {diasRestantes(mov.created_at) <= 0 && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-800">Este pago ya pasó los 7 días para identificarlo: la comisión de estas facturas baja 10% y se paga hasta la siguiente quincena.</p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <input
-          value={texto}
-          onChange={(e) => { setTexto(e.target.value); setFacturas(null); }}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); revisar(); } }}
-          placeholder="Folio(s) de factura, separados por coma"
-          className="min-w-56 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
-          autoFocus
-        />
-        <Button type="button" variant="secondary" onClick={() => revisar()} loading={buscando}>Revisar</Button>
+      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <b>Si la factura es de antes de noviembre</b>, solo pon el folio y el total neto (con IVA). <b>Si es de noviembre en adelante</b>, sube su PDF (si ya está en tu bitácora, solo pon el folio).
       </div>
-      {sugeridos.length > 0 && (
+      {sugeridos.some((s) => !folios.some((f) => normF(f) === normF(s))) && (
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
           En la descripción viene:
-          {sugeridos.map((s) => <button key={s} type="button" onClick={() => agregar(s)} className="rounded-full border border-slate-300 bg-white px-2 py-0.5 font-mono hover:border-brand-600">{s}</button>)}
+          {sugeridos.filter((s) => !folios.some((f) => normF(f) === normF(s))).map((s) => <button key={s} type="button" onClick={() => agregar(s)} className="rounded-full border border-slate-300 bg-white px-2 py-0.5 font-mono hover:border-brand-600">+ {s}</button>)}
         </p>
       )}
-      <p className="text-xs text-slate-600">
-        Escribe el número de factura.{" "}
-        {!subir ? (
-          <button type="button" onClick={() => setSubir(true)} className="font-semibold text-brand-700 underline">¿Todavía no la subes a tu bitácora? Sube su PDF aquí</button>
-        ) : (
-          <button type="button" onClick={() => setSubir(false)} className="text-slate-500 underline">Ocultar subir PDF</button>
-        )}
-      </p>
-      {subir && (
-        <div className="rounded-xl border border-slate-300 bg-white p-2">
-          <FacturaForm
-            modo="venta"
-            almacen={almacen}
-            today={today}
-            onGuardada={(_id, folio) => {
-              setSubir(false);
-              const t = [...new Set([...partir(texto), folio.trim().toUpperCase()])].filter(Boolean).join(", ");
-              setTexto(t);
-              toast(`Factura ${folio} registrada en tu bitácora. Ahora confirma la comisión e identifica el pago.`, "success");
-              void revisar(t);
-            }}
-          />
-        </div>
-      )}
-      {facturas && (
-        <div className="space-y-2">
-          {facturas.map((f, i) => (
-            <div key={f.folio} className={`rounded-lg border bg-white p-2.5 ${!f.venta_id ? "border-amber-300" : f.pagada ? "border-slate-200" : "border-green-300"}`}>
-              <p className="flex flex-wrap items-center justify-between gap-2">
-                <span><b>Factura {f.folio}</b>{f.cliente ? ` · ${f.cliente}` : ""}</span>
-                {f.monto != null && <span className="tabular-nums text-slate-700">{money2(f.monto, f.moneda ?? "MXN")}</span>}
-              </p>
-              {!f.venta_id && (
-                <p className="text-xs text-amber-800">
-                  No encontré la factura {f.folio} en tu bitácora (revisa el folio). Igual puedes identificar el pago: queda apartado y se liga solo cuando la factura esté en tu bitácora. No es obligatorio subir nada ahora; si quieres,{" "}
-                  <button type="button" onClick={() => setSubir(true)} className="font-semibold underline">sube su PDF aquí</button>.
-                </p>
+
+      <ol className="space-y-2">
+        {filas.map((fila, i) => {
+          const f = fila.folio.trim() ? deFila(fila) : undefined;
+          const noEsta = !!facturas && !!fila.folio.trim() && !f?.venta_id;
+          const k = facturas?.findIndex((x) => x === f) ?? -1;
+          return (
+            <li key={i} className={`rounded-lg border bg-white p-2.5 ${noEsta ? "border-amber-300" : f?.venta_id ? (f.pagada ? "border-slate-200" : "border-green-300") : "border-slate-200"}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="w-5 text-right text-xs font-semibold text-slate-400">{i + 1}.</span>
+                <input
+                  value={fila.folio}
+                  onChange={(e) => cambiar(i, { folio: e.target.value.toUpperCase() })}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); revisar(); } }}
+                  placeholder="Folio de la factura (ej. FP5736)"
+                  aria-label={`Folio de la factura ${i + 1}`}
+                  className="w-48 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm uppercase"
+                  autoFocus={i === filas.length - 1}
+                />
+                {f?.venta_id && (
+                  <span className="text-sm">
+                    <b>Encontrada</b>{f.cliente ? ` · ${f.cliente}` : ""}{f.monto != null ? ` · ${money2(f.monto * 1.16, f.moneda ?? "MXN")} con IVA` : ""}
+                  </span>
+                )}
+                {filas.length > 1 && (
+                  <button type="button" onClick={() => { setFilas((x) => x.filter((_, j) => j !== i)); setFacturas(null); }} className="ml-auto rounded px-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700" aria-label="Quitar esta factura">✕</button>
+                )}
+              </div>
+
+              {noEsta && (
+                <div className="mt-2 space-y-2 pl-7">
+                  <p className="text-xs text-amber-800">No está en tu bitácora. ¿De cuándo es la factura?</p>
+                  <div className="flex flex-wrap gap-2">
+                    {([["anterior", "Antes de noviembre"], ["nueva", "De noviembre en adelante"]] as const).map(([t, txt]) => (
+                      <button key={t} type="button" onClick={() => cambiar(i, { tipo: t })} className={`rounded-full border px-3 py-1 text-xs font-semibold ${fila.tipo === t ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:border-brand-500"}`}>
+                        {txt}
+                      </button>
+                    ))}
+                  </div>
+                  {fila.tipo === "anterior" && (
+                    <label className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                      Total neto (con IVA)
+                      <span className="flex items-center rounded-md border border-slate-300 bg-white px-2">
+                        <span className="text-slate-400">$</span>
+                        <input type="number" min={0} step="0.01" value={fila.total} onChange={(e) => cambiar(i, { total: e.target.value })} className="w-32 px-1 py-1.5 text-right text-sm outline-none" placeholder="0.00" aria-label={`Total neto con IVA de ${fila.folio}`} />
+                      </span>
+                      <span className="text-slate-500">No tienes que subir el PDF. Queda en tu bitácora como pagada y la puedes entregar en Recepción de facturas.</span>
+                    </label>
+                  )}
+                  {fila.tipo === "nueva" && (
+                    <div className="space-y-1.5">
+                      {subirPara === i ? (
+                        <div className="rounded-xl border border-slate-300 bg-white p-2">
+                          <FacturaForm
+                            modo="venta"
+                            almacen={almacen}
+                            today={today}
+                            onGuardada={(_id, folio) => {
+                              setSubirPara(null);
+                              const nf = folio.trim().toUpperCase();
+                              const lista = filas.map((x, j) => (j === i ? nf : x.folio.trim().toUpperCase())).filter(Boolean);
+                              cambiar(i, { folio: nf, tipo: "" });
+                              toast(`Factura ${folio} registrada en tu bitácora. Revisa la comisión e identifica el pago.`, "success");
+                              void revisar([...new Set(lista)]);
+                            }}
+                          />
+                          <button type="button" onClick={() => setSubirPara(null)} className="mt-1 text-xs text-slate-500 underline">Cerrar</button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          <button type="button" onClick={() => setSubirPara(i)} className="rounded-md bg-brand-600 px-2.5 py-1 font-semibold text-white hover:bg-brand-700">Subir su PDF</button>{" "}
+                          o identifica el pago así y queda apartado hasta que la subas.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
-              {f.venta_id && f.pagada && <p className="text-xs text-slate-500">Ya estaba marcada pagada: solo se liga este abono.</p>}
-              {f.venta_id && !f.pagada && (
-                <div className="mt-1 space-y-1.5">
+
+              {f?.venta_id && f.pagada && <p className="mt-1 pl-7 text-xs text-slate-500">Ya estaba marcada pagada: solo se liga este abono.</p>}
+              {f?.venta_id && !f.pagada && k >= 0 && (
+                <div className="mt-1 space-y-1.5 pl-7">
                   <label className="flex items-start gap-2 rounded-md bg-sky-50 px-2 py-1.5 text-xs text-sky-900">
-                    <input type="checkbox" className="mt-0.5" checked={f.parcial} onChange={(e) => setFacturas((x) => x!.map((y, j) => (j === i ? { ...y, parcial: e.target.checked } : y)))} />
+                    <input type="checkbox" className="mt-0.5" checked={f.parcial} onChange={(e) => setFacturas((x) => x!.map((y, j) => (j === k ? { ...y, parcial: e.target.checked } : y)))} />
                     <span><b>Es un abono parcial</b>: la factura todavía no se termina de pagar{f.cobrado > 0 ? ` (lleva ${Math.round(f.cobrado)}% cobrado)` : ""}. El pago se liga a la factura y no se pide la comisión todavía.</span>
                   </label>
                   {f.parcial ? (
@@ -147,23 +200,35 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                   ) : (
                     <>
                       <p className="text-xs text-green-800">Quedará pagada con fecha {new Date(`${mov.fecha}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}. Revisa la comisión (ya trae lo que capturaste):</p>
-                      <ComisionEditor filas={f.filas} setFilas={(filas) => setFacturas((x) => x!.map((y, j) => (j === i ? { ...y, filas } : y)))} moneda={f.moneda ?? "MXN"} />
+                      <ComisionEditor filas={f.filas} setFilas={(fs) => setFacturas((x) => x!.map((y, j) => (j === k ? { ...y, filas: fs } : y)))} moneda={f.moneda ?? "MXN"} />
                     </>
                   )}
                 </div>
               )}
-            </div>
-          ))}
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setFilas((x) => [...x, filaVacia()])} className="rounded-lg border border-dashed border-brand-400 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">+ Agregar otra factura</button>
+        {!facturas && <Button type="button" variant="secondary" onClick={() => revisar()} loading={buscando} disabled={!folios.length}>Revisar facturas</Button>}
+      </div>
+
+      {facturas && (
+        <div className="space-y-2">
           {suma > 0 && Math.abs(suma - mov.monto) >= 1 && (
-            <p className="text-xs text-amber-800">Las facturas suman {money2(suma, mov.moneda)} y el abono es de {money2(mov.monto, mov.moneda)}. Revisa que estén todas.</p>
+            <p className="text-xs text-amber-800">Las facturas suman {money2(suma, mov.moneda)} con IVA y el abono es de {money2(mov.monto, mov.moneda)}. Revisa que estén todas.</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={tomar} loading={pend} disabled={faltaComision}>Identificar pago</Button>
+            <Button type="button" onClick={tomar} loading={pend} disabled={faltaComision || faltaTipo.length > 0 || faltaTotal.length > 0}>Identificar pago</Button>
+            {faltaTipo.length > 0 && <span className="text-xs text-amber-800">Dime si {faltaTipo.map((f) => f.folio).join(", ")} es de antes de noviembre o de noviembre en adelante.</span>}
+            {!faltaTipo.length && faltaTotal.length > 0 && <span className="text-xs text-amber-800">Pon el total neto (con IVA) de {faltaTotal.map((f) => f.folio).join(", ")}.</span>}
             {faltaComision && (
               <span className="text-xs text-amber-800">
                 Para marcarla pagada falta:{" "}
                 {incompletas.slice(0, 4).map(({ folio, x }) => (x ? `${x.descripcion.slice(0, 40)} (${x.imp === "" ? "importe" : ""}${x.imp === "" && x.pct === "" ? " y " : ""}${x.pct === "" ? "% de comisión" : ""}${x.imp !== "" && x.pct !== "" ? "el envío es mayor que el importe" : ""})` : `${folio} no tiene artículos capturados`)).join(" · ")}
-                . Si es un abono parcial, palomea la casilla de arriba.
+                . Si es un abono parcial, palomea la casilla.
               </span>
             )}
           </div>
@@ -183,9 +248,9 @@ export function IdentificarPara({ mov, vendedores, onClose }: { mov: MovConc; ve
   const [pend, start] = useTransition();
   const [quien, setQuien] = useState("");
   const [otro, setOtro] = useState("");
-  const [texto, setTexto] = useState("");
+  const [lista, setLista] = useState<string[]>([""]);
   const sugeridos = foliosSugeridos(mov.descripcion);
-  const folios = partir(texto);
+  const folios = [...new Set(lista.map((f) => f.trim().toUpperCase()).filter(Boolean))];
   const listo = folios.length > 0 && (quien === "otro" ? otro.trim().length > 1 : !!quien);
   const guardar = () =>
     start(async () => {
@@ -212,11 +277,20 @@ export function IdentificarPara({ mov, vendedores, onClose }: { mov: MovConc; ve
         </select>
         {quien === "otro" && <input value={otro} onChange={(e) => setOtro(e.target.value)} maxLength={80} placeholder="Nombre del vendedor" className="rounded-md border border-slate-300 px-3 py-2 text-sm" />}
       </div>
-      <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Folio(s) de factura, separados por coma" className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
+      <ol className="space-y-1.5">
+        {lista.map((f, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <span className="w-5 text-right text-xs font-semibold text-slate-400">{i + 1}.</span>
+            <input value={f} onChange={(e) => setLista((x) => x.map((y, j) => (j === i ? e.target.value.toUpperCase() : y)))} placeholder="Folio de la factura" aria-label={`Folio ${i + 1}`} className="w-48 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm uppercase" />
+            {lista.length > 1 && <button type="button" onClick={() => setLista((x) => x.filter((_, j) => j !== i))} className="rounded px-1.5 text-slate-400 hover:text-red-700" aria-label="Quitar">✕</button>}
+          </li>
+        ))}
+      </ol>
+      <button type="button" onClick={() => setLista((x) => [...x, ""])} className="rounded-lg border border-dashed border-slate-400 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">+ Agregar otra factura</button>
       {sugeridos.length > 0 && (
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
           En la descripción viene:
-          {sugeridos.map((x) => <button key={x} type="button" onClick={() => setTexto([...new Set([...partir(texto), x])].join(", "))} className="rounded-full border border-slate-300 bg-white px-2 py-0.5 font-mono">{x}</button>)}
+          {sugeridos.map((x) => <button key={x} type="button" onClick={() => setLista((l) => (l.includes(x) ? l : l[l.length - 1] === "" ? [...l.slice(0, -1), x] : [...l, x]))} className="rounded-full border border-slate-300 bg-white px-2 py-0.5 font-mono">+ {x}</button>)}
         </p>
       )}
       <Button type="button" onClick={guardar} loading={pend} disabled={!listo}>Identificar pago</Button>

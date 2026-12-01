@@ -117,6 +117,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 100 | `0105_conciliacion_abono_parcial.sql` | **Abonos parciales**: el vendedor identifica un abono que no paga toda la factura (se liga sin marcarla pagada ni pedir comisión); el folio se reconoce aunque venga con espacios o guiones. |
 | 101 | `0106_planeacion_kardex.sql` | **Kárdex en planeación de compras**: guarda los movimientos del kárdex de Microsip para verlos por artículo. Después corre `cargas/planeacion_2026-11-30_parte1.sql` a `parte5.sql` en orden (corte al 30/11/2026, historial desde enero 2025 y las OCs del Excel). |
 | 102 | `0107_planeacion_local.sql` | **Recurrentes locales**: tercera clasificación en planeación de compras; MSC y AMBIDERM pasan ahí. |
+| 103 | `0108_facturas_anteriores.sql` | **Facturas de antes de noviembre**: al identificar un pago se capturan solo con folio y total neto (con IVA), sin PDF; quedan pagadas y se pueden entregar en Recepción de facturas. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

@@ -82,6 +82,23 @@ export function conciliacionSuite() {
       expect(await failure(q(aux, "select public.conciliacion_tomar($1, $2)", [m1, ["X"]]))).toMatch(/Solo los vendedores/);
     });
 
+    it("factura anterior a noviembre: solo folio y total; queda pagada con el abono y no cuenta en metas", async () => {
+      const tag = randomUUID().slice(0, 6).toUpperCase();
+      const est = JSON.stringify({ banco: "BBVA", cuenta: "0152277" + tag.slice(0, 3), moneda: "MXN", desde: "2026-11-02", hasta: "2026-11-24", abonos: [{ fecha: "2026-11-20", descripcion: `SPEI ANT-${tag}`, monto: 2320 }] });
+      await q(aux, "select public.conciliacion_subir($1::jsonb)", [est]);
+      const m = (await q(w.seller1, "select id from public.conciliacion_movimientos where descripcion=$1", [`SPEI ANT-${tag}`])).rows[0].id;
+      expect(await failure(q(aux, "select public.venta_anterior_crear($1, $2)", [`A-${tag}`, 2320]))).toMatch(/Solo los vendedores/);
+      expect(await failure(q(w.seller1, "select public.venta_anterior_crear($1, $2)", [`A-${tag}`, 0]))).toMatch(/total neto/);
+      const id = (await q(w.seller1, "select public.venta_anterior_crear($1, $2) id", [`a-${tag}`, 2320])).rows[0].id;
+      // No se duplica
+      expect((await q(w.seller1, "select public.venta_anterior_crear($1, $2) id", [`A ${tag}`, 2320])).rows[0].id).toBe(id);
+      const v = (await q(w.seller1, "select vendedor_id, fecha::text, monto::float, anterior from public.ventas where id=$1", [id])).rows[0];
+      expect(v).toMatchObject({ vendedor_id: w.ids.s1, fecha: "2026-10-31", monto: 2000, anterior: true });
+      const r = (await q(w.seller1, "select public.conciliacion_tomar($1, $2) r", [m, [`A-${tag}`]])).rows[0].r;
+      expect(r[0].estado).toBe("pagada");
+      expect((await q(w.seller1, "select porcentaje_cobrado::int p, fecha_cobro::text f from public.ventas where id=$1", [id])).rows[0]).toEqual({ p: 100, f: "2026-11-20" });
+    });
+
     it("factura subida sin comision: queda ligada y se marca pagada despues", async () => {
       const tag = randomUUID().slice(0, 6).toUpperCase();
       await q(aux, "select public.conciliacion_subir($1::jsonb)", [JSON.stringify({ banco: "Banregio", cuenta: "061022470" + tag.slice(0, 3), moneda: "MXN", abonos: [{ fecha: "2026-11-21", descripcion: `PAGO ${tag}`, monto: 300 }] })]);
