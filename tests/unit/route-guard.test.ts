@@ -164,7 +164,9 @@ describe("recepcion de facturas", () => {
     expect(d("/finanzas/recepcion/x", "supervisor_finanzas")).toEqual({ type: "next" });
     expect(d("/finanzas/recepcion", "jefe_ventas")).toEqual({ type: "next" });
     expect(d("/finanzas/recepcion", "vendedor")).toEqual({ type: "redirect", to: "/inicio" });
-    expect(d("/finanzas/recepcion", "comprador")).toEqual({ type: "redirect", to: "/inicio" });
+    // El comprador tambien revisa la recepcion (0111).
+    expect(d("/finanzas/recepcion", "comprador")).toEqual({ type: "next" });
+    expect(d("/finanzas/recepcion", "almacen")).toEqual({ type: "redirect", to: "/inicio" });
     expect(d("/vendedor/recepcion-facturas", "vendedor")).toEqual({ type: "next" });
     expect(d("/vendedor/recepcion-facturas", "jefe_ventas")).toEqual({ type: "next" });
     expect(d("/vendedor/recepcion-facturas", "aux_finanzas")).toEqual({ type: "redirect", to: "/inicio" });
