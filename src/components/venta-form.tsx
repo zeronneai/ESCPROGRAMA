@@ -34,6 +34,7 @@ export function VentaForm({
   const [motivo, setMotivo] = useState<string>(motivoBase);
   const [motivoTxt, setMotivoTxt] = useState(motivoIni && motivoBase ? motivoIni.slice(motivoBase.length).replace(/^:\s*/, "") : motivoIni);
   const visita = tipo === "visita";
+  const conFactura = venta?.origen === "factura";
   const [v, setV] = useState({
     fecha: venta?.fecha ?? today,
     pedido: venta?.pedido ?? "",
@@ -178,11 +179,15 @@ export function VentaForm({
             <Input value={v.factura} onChange={set("factura")} disabled={ro} />
           </label>
           <div className="space-y-1">
-            <span className="block text-xs font-medium text-slate-600">Monto sin IVA</span>
+            {/* Con factura (PDF/XML) el monto es el TOTAL de la factura (con IVA); capturada a mano es sin IVA. */}
+            <span className="block text-xs font-medium text-slate-600">{conFactura ? "Total de la factura (con IVA)" : "Monto sin IVA"}</span>
             <div className="flex gap-2">
               <Input value={v.monto} onChange={set("monto")} disabled={ro} inputMode="decimal" placeholder="0.00" />
               <Select value={v.moneda} onChange={set("moneda")} disabled={ro} className="w-24!"><option>MXN</option><option>USD</option></Select>
             </div>
+            {conFactura && Number(v.monto) > 0 && (
+              <span className="block text-[11px] text-slate-500">Sin IVA: {money(venta?.subtotal != null && Number(venta.subtotal) > 0 ? Number(venta.subtotal) : Number(v.monto) / 1.16, v.moneda)}</span>
+            )}
           </div>
         </div>
 
