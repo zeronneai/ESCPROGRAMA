@@ -1,0 +1,495 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ubicarDireccionAction } from "@/actions/demo-entregas";
+import { Mapa, type Marca, type Trazo } from "@/components/entregas/mapa";
+import { toast } from "@/components/feedback-global";
+import { Button, Card, Input, StatCard } from "@/components/ui";
+import type { FacturaLeida } from "@/lib/factura-lector";
+import { leerFacturaPdf } from "@/lib/pdf-cliente";
+import { aHora, aMin, armarRutas, MIN_DESCARGA, type Parada } from "@/lib/rutas";
+
+type Tipo = "pronto" | "despues" | "cliente" | "vendedor";
+const TIPOS: { id: Tipo; titulo: string; texto: string; icono: string }[] = [
+  { id: "pronto", titulo: "Lo más pronto posible", texto: "Sale en la siguiente ruta", icono: "🚚" },
+  { id: "despues", titulo: "Después", texto: "Se entrega en la fecha que elijas", icono: "📅" },
+  { id: "cliente", titulo: "Viene el cliente por él", texto: "Se entrega en mostrador", icono: "🧍" },
+  { id: "vendedor", titulo: "Yo mismo entrego", texto: "El vendedor se lo lleva", icono: "🤝" },
+];
+const DIAS = ["D", "L", "M", "X", "J", "V", "S"];
+const COLOR = { 1: "#2563eb", 2: "#db2777", espera: "#64748b", reparto: "#16a34a" } as const;
+const MOTIVOS = ["No cabe en el camión", "Falta surtir material", "El cliente no recibe a esta hora", "Queda muy lejos de esta ruta"];
+// Av. Heroico Colegio Militar 5901-C (aproximada; se afina sola con el mapa o moviendola a mano).
+const BASE0 = { lat: 28.6795, lng: -106.0802 };
+const BASE_DIR = "Av. Heroico Colegio Militar 5901-C";
+
+interface Restr { desde: string; hasta: string; dias: number[]; nota: string }
+interface Linea { clave: string; descripcion: string; cantidad: number | null; unidad: string }
+interface Fac {
+  id: string;
+  orden: number;
+  folio: string;
+  cliente: string;
+  direccion: string;
+  lat: number | null;
+  lng: number | null;
+  exacta: boolean;
+  tipo: Tipo;
+  fecha: string;
+  restr: Restr | null;
+  lineas: Linea[];
+  hora: string;
+  estado: "espera" | "reparto" | "entregada";
+  va: boolean;
+  motivo: string;
+  noSalio: { ruta: number; motivo: string } | null;
+  camion: number | null;
+  ruta: number | null;
+  eta: string | null;
+}
+
+const hoyISO = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10);
+const ahora = () => new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+const avisoDe = (r: Restr | null): string | null => {
+  if (!r) return null;
+  const h = r.desde && r.hasta ? `Recibe ${r.desde} a ${r.hasta}` : r.hasta ? `Recibe hasta ${r.hasta}` : r.desde ? `Recibe desde ${r.desde}` : "";
+  const d = r.dias.length && r.dias.length < 7 ? `Solo ${r.dias.slice().sort().map((x) => DIAS[x]).join(" ")}` : "";
+  return [h, d, r.nota].filter(Boolean).join(" · ") || null;
+};
+const hoyNoRecibe = (r: Restr | null) => !!r && r.dias.length > 0 && !r.dias.includes(new Date().getDay());
+
+const EJEMPLOS: Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "camion" | "ruta" | "eta">[] = [
+  { folio: "ESC-D101", cliente: "FERRETERIA LOS SAUCES", direccion: "AV. TECNOLOGICO 4500, COL. GRANJAS", lat: 28.6672, lng: -106.079, exacta: true, tipo: "pronto", fecha: "", restr: { desde: "", hasta: "13:00", dias: [], nota: "" }, lineas: [{ clave: "ESC-GNA-9", descripcion: "Guante de nitrilo azul T9", cantidad: 40, unidad: "CJ" }, { clave: "ESC-TMA-4040", descripcion: "Microfibra amarilla 40x40", cantidad: 200, unidad: "PZ" }] },
+  { folio: "ESC-D102", cliente: "HEGA PINTURAS Y EQUIPOS", direccion: "CALLE ALDAMA 1205, COL. CENTRO", lat: 28.636, lng: -106.076, exacta: true, tipo: "pronto", fecha: "", restr: null, lineas: [{ clave: "ESC-BPMM-90", descripcion: "Bata desechable M", cantidad: 12, unidad: "PQ" }] },
+  { folio: "ESC-D103", cliente: "ENSAMBLES DEL NORTE", direccion: "AV. DE LAS INDUSTRIAS 6500, COMPLEJO INDUSTRIAL CHIHUAHUA", lat: 28.712, lng: -106.113, exacta: true, tipo: "pronto", fecha: "", restr: { desde: "08:00", hasta: "15:00", dias: [1, 2, 3, 4, 5], nota: "Entrar por caseta 2" }, lineas: [{ clave: "ESC-MPM-90", descripcion: "Manga de polietileno", cantidad: 60, unidad: "CJ" }, { clave: "ESC-CB-21", descripcion: "Cofia blanca 21\"", cantidad: 30, unidad: "CJ" }, { clave: "ESC-TP-01", descripcion: "Tapete adhesivo", cantidad: 8, unidad: "CJ" }] },
+  { folio: "ESC-D104", cliente: "CLIMA PLUS", direccion: "PERIFERICO DE LA JUVENTUD 7500, COL. HACIENDAS", lat: 28.648, lng: -106.133, exacta: true, tipo: "pronto", fecha: "", restr: null, lineas: [{ clave: "ESC-LS-02", descripcion: "Lente de seguridad claro", cantidad: 144, unidad: "PZ" }] },
+  { folio: "ESC-D105", cliente: "MATERIALES AGUIRRE", direccion: "AV. NUEVA ESPAÑA 3200, COL. VILLA JUAREZ", lat: 28.605, lng: -106.035, exacta: true, tipo: "pronto", fecha: "", restr: null, lineas: [{ clave: "ESC-GC-10", descripcion: "Guante de carnaza", cantidad: 120, unidad: "PAR" }, { clave: "ESC-CI-01", descripcion: "Cinta de empaque", cantidad: 72, unidad: "PZ" }] },
+  { folio: "ESC-D106", cliente: "HOME HAMMER FERRETERIA", direccion: "AV. MIRADOR 4100, COL. MIRADOR", lat: 28.642, lng: -106.105, exacta: true, tipo: "pronto", fecha: "", restr: { desde: "", hasta: "12:00", dias: [], nota: "" }, lineas: [{ clave: "ESC-GNN-8", descripcion: "Guante de nitrilo negro T8", cantidad: 25, unidad: "CJ" }] },
+  { folio: "ESC-D107", cliente: "NATURAL Y VIDA SAN FELIPE", direccion: "AV. SAN FELIPE 510, COL. SAN FELIPE", lat: 28.6455, lng: -106.0905, exacta: true, tipo: "cliente", fecha: "", restr: null, lineas: [{ clave: "ESC-CB-21", descripcion: "Cofia blanca 21\"", cantidad: 4, unidad: "CJ" }] },
+  { folio: "ESC-D108", cliente: "DECK STORE", direccion: "AV. FRANCISCO VILLA 5700, COL. PANAMERICANA", lat: 28.6535, lng: -106.115, exacta: true, tipo: "despues", fecha: "", restr: null, lineas: [{ clave: "ESC-TP-01", descripcion: "Tapete adhesivo", cantidad: 20, unidad: "CJ" }] },
+];
+
+/** Demo de Entrega de material: todo vive en esta pantalla, nada se guarda en la base. */
+export function EntregasDemo() {
+  const [vista, setVista] = useState<"vendedor" | "almacen">("vendedor");
+  const [facs, setFacs] = useState<Fac[]>([]);
+  const sig = useRef(1);
+  const [pestana, setPestana] = useState<Tipo>("pronto");
+  const [camiones, setCamiones] = useState<1 | 2>(1);
+  const [salida, setSalida] = useState("09:00");
+  const [rutaNum, setRutaNum] = useState(1);
+  const [salieron, setSalieron] = useState<number[]>([]);
+  const [fijo, setFijo] = useState<Record<string, 1 | 2>>({});
+  const [base, setBase] = useState(BASE0);
+  const [pick, setPick] = useState<{ que: "base" } | { que: "fac"; id: string } | null>(null);
+  const [abierta, setAbierta] = useState<string | null>(null);
+
+  // El punto de salida se afina con el mapa (si lo encuentra).
+  useEffect(() => {
+    let vivo = true;
+    ubicarDireccionAction(`${BASE_DIR}, Chihuahua`).then((u) => vivo && u?.exacta && setBase({ lat: u.lat, lng: u.lng })).catch(() => undefined);
+    return () => { vivo = false; };
+  }, []);
+
+  const cambiar = (id: string, c: Partial<Fac>) => setFacs((fs) => fs.map((f) => (f.id === id ? { ...f, ...c } : f)));
+  const agregar = (f: Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "camion" | "ruta" | "eta">) => {
+    const n = sig.current++;
+    setFacs((fs) => [...fs, { ...f, id: `f${n}`, orden: n, hora: ahora(), estado: "espera", va: !hoyNoRecibe(f.restr), motivo: hoyNoRecibe(f.restr) ? "El cliente no recibe hoy" : "", noSalio: null, camion: null, ruta: null, eta: null }]);
+  };
+  const ejemplos = () => {
+    const ya = new Set(facs.map((f) => f.folio));
+    const faltan = EJEMPLOS.filter((e) => !ya.has(e.folio));
+    if (!faltan.length) return toast("Ya están cargadas todas las de ejemplo", "info");
+    const manana = new Date(Date.now() + 18 * 3600_000).toISOString().slice(0, 10);
+    faltan.forEach((e) => agregar({ ...e, fecha: e.tipo === "despues" ? manana : "" }));
+    toast(`${faltan.length} facturas de ejemplo subidas. Cambia a “Como almacén”.`, "success");
+  };
+
+  // ---- Ruta de "lo mas pronto posible" ----
+  const pronto = facs.filter((f) => f.tipo === "pronto").sort((a, b) => a.orden - b.orden);
+  const candidatas = pronto.filter((f) => f.estado === "espera");
+  const elegidas = candidatas.filter((f) => f.va && f.lat != null && f.lng != null);
+  const salidaMin = aMin(salida) ?? 540;
+  const rutas = useMemo(() => {
+    const paradas: Parada[] = elegidas.map((f) => ({ id: f.id, lat: f.lat!, lng: f.lng!, desde: aMin(f.restr?.desde), hasta: aMin(f.restr?.hasta) }));
+    // Si ya salio un camion de esta vuelta, lo que queda es del otro.
+    const quedan = ([1, 2] as const).filter((k) => k <= camiones && !salieron.includes(k));
+    if (!quedan.length) return [];
+    const r = armarRutas(base, paradas, quedan.length === 2 ? 2 : 1, salidaMin, quedan.length === 2 ? fijo : {});
+    return r.map((x, i) => ({ ...x, camion: quedan[i] }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(elegidas.map((f) => [f.id, f.lat, f.lng, f.restr?.desde, f.restr?.hasta])), camiones, salidaMin, base.lat, base.lng, JSON.stringify(fijo), salieron.join()]);
+  const porId = new Map(facs.map((f) => [f.id, f]));
+  const paradaDe = new Map<string, { camion: number; n: number; llega: number; tarde: boolean; espera: number }>();
+  rutas.forEach((r) => r.ruta.paradas.forEach((p, i) => paradaDe.set(p.id, { camion: r.camion, n: i + 1, llega: p.llega, tarde: p.tarde, espera: p.espera })));
+  const sinMotivo = candidatas.filter((f) => !f.va && !f.motivo.trim());
+
+  const salio = (camion: number) => {
+    const r = rutas.find((x) => x.camion === camion);
+    if (!r || !r.orden.length) return;
+    if (sinMotivo.length) return toast(`Pon por qué no sale: ${sinMotivo.map((f) => f.folio).join(", ")}`, "error");
+    const eta = new Map(r.ruta.paradas.map((p) => [p.id, aHora(p.llega)]));
+    setFacs((fs) => fs.map((f) => (eta.has(f.id) ? { ...f, estado: "reparto", camion, ruta: rutaNum, eta: eta.get(f.id)!, noSalio: null } : f.tipo === "pronto" && f.estado === "espera" && !f.va ? { ...f, noSalio: { ruta: rutaNum, motivo: f.motivo } } : f)));
+    setSalieron((s) => [...s, camion]);
+    toast(`Camión ${camion} en reparto: a los vendedores ya les sale “En reparto” en ${r.orden.length} factura(s).`, "success");
+  };
+  const siguienteRuta = () => {
+    setRutaNum((n) => n + 1);
+    setSalieron([]);
+    setFijo({});
+    setFacs((fs) => fs.map((f) => (f.tipo === "pronto" && f.estado === "espera" ? { ...f, va: !hoyNoRecibe(f.restr), motivo: hoyNoRecibe(f.restr) ? "El cliente no recibe hoy" : "" } : f)));
+  };
+  const vueltaTerminada = salieron.length > 0 && rutas.every((r) => r.orden.length === 0);
+
+  const marcas: Marca[] = [
+    ...pronto.filter((f) => f.lat != null && f.estado !== "entregada").map((f): Marca => {
+      const p = paradaDe.get(f.id);
+      const aviso = avisoDe(f.restr);
+      return {
+        id: f.id, lat: f.lat!, lng: f.lng!,
+        texto: f.estado === "reparto" ? "✓" : p ? String(p.n) : "…",
+        color: f.estado === "reparto" ? COLOR.reparto : p ? COLOR[p.camion as 1 | 2] : COLOR.espera,
+        titulo: `${f.folio} · ${f.cliente}${p ? ` · llega ${aHora(p.llega)}` : f.estado === "reparto" ? " · en reparto" : " · en espera"}`,
+        aviso: aviso ? `${aviso}${p?.tarde ? " · LLEGA TARDE" : ""}` : null,
+        apagado: !p,
+      };
+    }),
+  ];
+  const trazos: Trazo[] = rutas.filter((r) => r.orden.length).map((r) => ({ color: COLOR[r.camion as 1 | 2], puntos: [base, ...r.orden.map((p) => ({ lat: p.lat, lng: p.lng })), base] }));
+
+  const cuenta = (t: Tipo) => facs.filter((f) => f.tipo === t && f.estado !== "entregada").length;
+
+  return (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <span><b>Demostración.</b> Nada se guarda en la base ni lo ve nadie más. Sube facturas como vendedor (PDF de cualquier folio) y arma la ruta como almacén.</span>
+        <span className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" className="text-xs" onClick={ejemplos}>Cargar facturas de ejemplo</Button>
+          {facs.length > 0 && <Button type="button" variant="secondary" className="text-xs" onClick={() => { setFacs([]); setRutaNum(1); setSalieron([]); setFijo({}); }}>Reiniciar</Button>}
+        </span>
+      </Card>
+      <div className="flex rounded-xl border border-slate-200 bg-white p-1 text-sm font-semibold">
+        {([["vendedor", "Como vendedor"], ["almacen", `Como almacén (Víctor)${candidatas.length ? ` · ${candidatas.length}` : ""}`]] as const).map(([v, t]) => (
+          <button key={v} type="button" onClick={() => setVista(v)} className={`flex-1 rounded-lg px-3 py-2 ${vista === v ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>{t}</button>
+        ))}
+      </div>
+
+      {vista === "vendedor" && (
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Subir onSubir={agregar} folios={facs.map((f) => f.folio)} />
+          <MisFacturas facs={facs} />
+        </div>
+      )}
+
+      {vista === "almacen" && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-bold text-slate-900">Entrega de material</h2>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {TIPOS.map((t) => (
+              <button key={t.id} type="button" onClick={() => setPestana(t.id)} className={`rounded-xl border-2 p-3 text-left ${pestana === t.id ? "border-brand-600 bg-brand-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
+                <span className="flex items-center justify-between text-sm font-bold text-slate-900"><span>{t.icono} {t.titulo}</span><span className={`rounded-full px-2 py-0.5 text-xs ${cuenta(t.id) ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"}`}>{cuenta(t.id)}</span></span>
+              </button>
+            ))}
+          </div>
+
+          {pestana !== "pronto" && <ListaSimple tipo={pestana} facs={facs.filter((f) => f.tipo === pestana)} cambiar={cambiar} />}
+
+          {pestana === "pronto" && (
+            <>
+              <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 p-3 text-sm">
+                <span className="font-bold text-slate-900">Ruta {rutaNum} de hoy</span>
+                <label className="flex items-center gap-2">Camiones
+                  <span className="flex rounded-lg border border-slate-300 p-0.5">
+                    {([1, 2] as const).map((n) => <button key={n} type="button" disabled={salieron.length > 0} onClick={() => setCamiones(n)} className={`rounded-md px-3 py-1 text-xs font-bold disabled:opacity-60 ${camiones === n ? "bg-slate-800 text-white" : "text-slate-600"}`}>{n === 1 ? "1 camión" : "2 camiones"}</button>)}
+                  </span>
+                </label>
+                <label className="flex items-center gap-2">Sale a las <input type="time" value={salida} onChange={(e) => setSalida(e.target.value)} className="rounded-md border border-slate-300 px-2 py-1" /></label>
+                <span className="text-xs text-slate-500">Sale de {BASE_DIR}. <button type="button" className="underline" onClick={() => setPick({ que: "base" })}>Mover punto de salida</button></span>
+                {vueltaTerminada && <Button type="button" className="ml-auto text-xs" onClick={siguienteRuta}>Armar la ruta {rutaNum + 1}{candidatas.length ? ` (${candidatas.length} en espera)` : ""}</Button>}
+              </Card>
+
+              <div className="grid gap-4 xl:grid-cols-[minmax(360px,440px)_1fr]">
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Facturas en el orden en que se subieron</p>
+                  {pronto.length === 0 && <Card className="p-4 text-sm text-slate-500">Todavía no suben facturas para entregar lo más pronto posible.</Card>}
+                  {pronto.map((f) => {
+                    const p = paradaDe.get(f.id);
+                    const aviso = avisoDe(f.restr);
+                    const listo = f.estado !== "espera";
+                    return (
+                      <Card key={f.id} className={`space-y-2 p-3 ${listo ? "border-green-200 bg-green-50/50" : f.va ? "" : "border-slate-300 bg-slate-50"}`}>
+                        <div className="flex items-start gap-3">
+                          {!listo && <input type="checkbox" checked={f.va} onChange={(e) => cambiar(f.id, { va: e.target.checked, motivo: e.target.checked ? "" : f.motivo })} className="mt-1 h-5 w-5 accent-green-600" aria-label={`${f.folio} va en esta ruta`} />}
+                          <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-900">
+                              <span className="text-xs font-semibold text-slate-400">#{f.orden}</span> {f.folio}
+                              {p && <span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: COLOR[p.camion as 1 | 2] }}>Camión {p.camion} · parada {p.n} · {aHora(p.llega)}</span>}
+                              {f.estado === "reparto" && <span className="rounded-full bg-green-600 px-2 py-0.5 text-[11px] font-bold text-white">En reparto · camión {f.camion} · {f.eta}</span>}
+                              {f.estado === "entregada" && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-[11px] font-bold text-white">Entregada</span>}
+                              {p?.tarde && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">Llega tarde</span>}
+                            </p>
+                            <p className="truncate text-xs text-slate-600">{f.cliente}</p>
+                            <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora}</p>
+                            {aviso && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {aviso}{hoyNoRecibe(f.restr) ? " · HOY NO RECIBE" : ""}</p>}
+                            {f.lat == null && <p className="mt-1 text-xs font-semibold text-red-700">No encontré la dirección en el mapa. <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Ubicarla a mano</button></p>}
+                            {f.lat != null && !f.exacta && !listo && <p className="mt-1 text-[11px] text-amber-700">Ubicación aproximada (por colonia). <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Corregir en el mapa</button></p>}
+                          </div>
+                          <button type="button" onClick={() => setAbierta(abierta === f.id ? null : f.id)} className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700">{abierta === f.id ? "Cerrar" : `${f.lineas.length} art.`}</button>
+                        </div>
+                        {abierta === f.id && (
+                          <table className="w-full text-xs">
+                            <tbody>
+                              {f.lineas.map((l, i) => <tr key={i} className="border-t border-slate-100"><td className="py-1 pr-2 font-mono text-slate-500">{l.clave}</td><td className="py-1 pr-2">{l.descripcion}</td><td className="py-1 text-right font-semibold tabular-nums">{l.cantidad ?? ""} {l.unidad}</td></tr>)}
+                              {f.lineas.length === 0 && <tr><td className="py-1 text-slate-500">No se leyeron artículos del PDF.</td></tr>}
+                            </tbody>
+                          </table>
+                        )}
+                        {!listo && !f.va && (
+                          <div className="space-y-1.5 rounded-md border border-slate-200 bg-white p-2">
+                            <p className="text-xs font-semibold text-slate-700">Se queda en espera. ¿Por qué no sale en esta ruta? <span className="font-normal text-slate-500">(se lo decimos al vendedor)</span></p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {MOTIVOS.map((m) => <button key={m} type="button" onClick={() => cambiar(f.id, { motivo: m })} className={`rounded-full border px-2.5 py-1 text-xs ${f.motivo === m ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 text-slate-700"}`}>{m}</button>)}
+                            </div>
+                            <Input value={f.motivo} maxLength={200} onChange={(e) => cambiar(f.id, { motivo: e.target.value })} placeholder="Otro motivo" className={f.motivo.trim() ? "" : "border-red-300"} />
+                          </div>
+                        )}
+                        {!listo && p && camiones === 2 && salieron.length === 0 && (
+                          <button type="button" className="text-xs text-slate-500 underline" onClick={() => setFijo((x) => ({ ...x, [f.id]: p.camion === 1 ? 2 : 1 }))}>Pasar al camión {p.camion === 1 ? 2 : 1}</button>
+                        )}
+                        {f.estado === "reparto" && <button type="button" className="text-xs font-semibold text-green-700 underline" onClick={() => cambiar(f.id, { estado: "entregada" })}>Marcar entregada</button>}
+                      </Card>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-3">
+                  <Mapa centro={base} marcas={marcas} trazos={trazos} base={{ ...base, titulo: "Salida" }} onPick={pick ? (pt) => {
+                    if (pick.que === "base") setBase(pt);
+                    else cambiar(pick.id, { lat: pt.lat, lng: pt.lng, exacta: true });
+                    setPick(null);
+                  } : null}>
+                    {pick && <div className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-lg">Pica en el mapa dónde {pick.que === "base" ? "está el punto de salida" : `se entrega ${porId.get(pick.id)?.folio}`}. <button type="button" className="underline" onClick={() => setPick(null)}>Cancelar</button></div>}
+                  </Mapa>
+                  <div className={`grid gap-3 ${rutas.length === 2 ? "lg:grid-cols-2" : ""}`}>
+                    {rutas.map((r) => (
+                      <Card key={r.camion} className="space-y-2 p-3" style={{ borderColor: COLOR[r.camion as 1 | 2] }}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-bold" style={{ color: COLOR[r.camion as 1 | 2] }}>Camión {r.camion} · ruta sugerida</p>
+                          {r.orden.length > 0 && <span className="text-xs text-slate-500">{r.orden.length} parada(s) · {r.ruta.km.toFixed(1)} km · regresa {aHora(r.ruta.regreso)}</span>}
+                        </div>
+                        {r.orden.length === 0 ? <p className="text-xs text-slate-500">Sin paradas.</p> : (
+                          <ol className="space-y-1 text-xs">
+                            <li className="text-slate-500">{salida} · Sale de {BASE_DIR}</li>
+                            {r.ruta.paradas.map((p, i) => {
+                              const f = porId.get(p.id)!;
+                              return (
+                                <li key={p.id} className="flex items-start gap-2">
+                                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black text-white" style={{ background: COLOR[r.camion as 1 | 2] }}>{i + 1}</span>
+                                  <span className="min-w-0 flex-1"><b>{aHora(p.llega)}</b> · {f.folio} · {f.cliente}
+                                    {p.espera > 1 && <span className="text-amber-700"> · espera {Math.round(p.espera)} min a que abran</span>}
+                                    {p.tarde && <b className="text-red-700"> · llega después de las {f.restr?.hasta}</b>}
+                                    {avisoDe(f.restr) && !p.tarde && <span className="text-amber-700"> · {avisoDe(f.restr)}</span>}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                            <li className="text-slate-500">{aHora(r.ruta.regreso)} · De regreso en almacén</li>
+                          </ol>
+                        )}
+                        {r.orden.length > 0 && <button type="button" onClick={() => salio(r.camion)} className="w-full rounded-lg bg-green-600 px-3 py-2.5 text-sm font-bold text-white shadow hover:bg-green-700">🚚 Salió el camión {r.camion} · En reparto</button>}
+                      </Card>
+                    ))}
+                  </div>
+                  {salieron.length > 0 && <p className="text-xs text-green-700">En reparto: camión {salieron.join(" y ")} de la ruta {rutaNum}.</p>}
+                  <p className="text-[11px] text-slate-500">La ruta se calcula sola: sale de almacén, pasa primero por quien cierra más temprano y cuenta {MIN_DESCARGA} min de descarga por cliente. En el demo los tiempos son estimados (línea recta y velocidad de ciudad); con Google Maps serían por calle y con tráfico.</p>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ListaSimple({ tipo, facs, cambiar }: { tipo: Tipo; facs: Fac[]; cambiar: (id: string, c: Partial<Fac>) => void }) {
+  const lista = facs.slice().sort((a, b) => (tipo === "despues" ? a.fecha.localeCompare(b.fecha) : 0) || a.orden - b.orden);
+  const hecho = tipo === "cliente" ? "Entregada al cliente" : tipo === "vendedor" ? "Se la llevó el vendedor" : "Entregada";
+  if (!lista.length) return <Card className="p-4 text-sm text-slate-500">No hay facturas en este apartado.</Card>;
+  return (
+    <div className="space-y-2">
+      {lista.map((f) => (
+        <Card key={f.id} className={`flex flex-wrap items-center gap-3 p-3 ${f.estado === "entregada" ? "border-green-200 bg-green-50/50" : ""}`}>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-slate-900">{f.folio} {tipo === "despues" && f.fecha && <span className="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">Entregar el {new Date(`${f.fecha}T12:00:00`).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span>}</p>
+            <p className="text-xs text-slate-600">{f.cliente}</p>
+            <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora} · {f.lineas.length} artículo(s)</p>
+            {avisoDe(f.restr) && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {avisoDe(f.restr)}</p>}
+          </div>
+          {f.estado === "entregada" ? <span className="rounded-full bg-green-600 px-2.5 py-0.5 text-xs font-bold text-white">✓ {hecho}</span> : (
+            <span className="flex gap-2">
+              {tipo === "despues" && <Button type="button" variant="secondary" className="text-xs" onClick={() => cambiar(f.id, { tipo: "pronto", va: true })}>Pasar a la ruta de hoy</Button>}
+              <button type="button" onClick={() => cambiar(f.id, { estado: "entregada" })} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white hover:bg-green-700">✓ {hecho}</button>
+            </span>
+          )}
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function MisFacturas({ facs }: { facs: Fac[] }) {
+  return (
+    <Card className="space-y-3 p-4">
+      <h2 className="text-base font-semibold text-slate-900">Mis facturas: ¿cómo va la entrega?</h2>
+      {facs.length === 0 && <p className="text-sm text-slate-500">Aquí verás cada factura que subas y en qué va.</p>}
+      <div className="divide-y divide-slate-100">
+        {facs.slice().reverse().map((f) => {
+          const t = TIPOS.find((x) => x.id === f.tipo)!;
+          const e = f.estado === "entregada" ? { txt: "Entregada", cls: "bg-slate-700 text-white" }
+            : f.estado === "reparto" ? { txt: `🚚 En reparto · camión ${f.camion} · llega aprox. ${f.eta}`, cls: "bg-green-600 text-white" }
+            : f.tipo !== "pronto" ? { txt: f.tipo === "despues" ? `Programada para el ${f.fecha}` : f.tipo === "cliente" ? "Esperando a que venga el cliente" : "Lista para que te la lleves", cls: "bg-sky-100 text-sky-800" }
+            : f.noSalio ? { txt: "Sale en la siguiente ruta", cls: "bg-amber-100 text-amber-800" }
+            : { txt: "En almacén, armando ruta", cls: "bg-slate-100 text-slate-700" };
+          return (
+            <div key={f.id} className="space-y-1 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm"><b>{f.folio}</b> <span className="text-slate-500">· {f.cliente}</span></span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${e.cls}`}>{e.txt}</span>
+              </div>
+              <p className="text-xs text-slate-500">{t.icono} {t.titulo} · subida {f.hora}</p>
+              {f.estado === "espera" && f.noSalio && <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900"><b>No salió en la ruta {f.noSalio.ruta}:</b> {f.noSalio.motivo}. Saldrá en la siguiente ruta.</p>}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+/** El vendedor sube su factura: primero elige el tipo de entrega. */
+function Subir({ onSubir, folios }: { onSubir: (f: Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "camion" | "ruta" | "eta">) => void; folios: string[] }) {
+  const [tipo, setTipo] = useState<Tipo | null>(null);
+  const [fecha, setFecha] = useState("");
+  const [leida, setLeida] = useState<FacturaLeida | null>(null);
+  const [leyendo, setLeyendo] = useState(false);
+  const [cual, setCual] = useState<"fiscal" | "entrega">("fiscal");
+  const [dir, setDir] = useState("");
+  const [conRestr, setConRestr] = useState(false);
+  const [restr, setRestr] = useState<Restr>({ desde: "", hasta: "", dias: [], nota: "" });
+  const [subiendo, setSubiendo] = useState(false);
+  const archivo = useRef<HTMLInputElement>(null);
+
+  const leer = async (file: File | undefined) => {
+    if (!file) return;
+    setLeyendo(true);
+    try {
+      const f = await leerFacturaPdf(file);
+      setLeida(f);
+      const c = f.entrega?.direccion ? "entrega" : "fiscal";
+      setCual(c);
+      setDir((c === "entrega" ? f.entrega!.direccion : f.direccion) ?? "");
+      if (!f.folio && !f.lineas.length) toast("No pude leer bien ese PDF: revisa los datos antes de subirla.", "info");
+    } catch {
+      toast("No pude leer ese PDF. Prueba con otro.", "error");
+    }
+    setLeyendo(false);
+  };
+  const limpiar = () => {
+    setLeida(null); setDir(""); setTipo(null); setFecha(""); setConRestr(false); setRestr({ desde: "", hasta: "", dias: [], nota: "" });
+    if (archivo.current) archivo.current.value = "";
+  };
+  const subir = async () => {
+    if (!tipo) return toast("Primero elige el tipo de entrega", "error");
+    if (tipo === "despues" && !fecha) return toast("Elige la fecha de entrega", "error");
+    if (!leida) return toast("Sube el PDF de la factura", "error");
+    if ((tipo === "pronto" || tipo === "despues") && dir.trim().length < 5) return toast("Falta la dirección de entrega", "error");
+    setSubiendo(true);
+    const u = dir.trim().length >= 5 ? await ubicarDireccionAction(dir).catch(() => null) : null;
+    setSubiendo(false);
+    let folio = (leida.folio ?? "").trim() || `SIN-FOLIO-${folios.length + 1}`;
+    if (folios.includes(folio)) folio = `${folio} (${folios.filter((x) => x.startsWith(folio)).length + 1})`;
+    onSubir({
+      folio, cliente: leida.nombreComercial || leida.cliente || leida.razonSocial || "Cliente", direccion: dir.trim(),
+      lat: u?.lat ?? null, lng: u?.lng ?? null, exacta: !!u?.exacta, tipo, fecha: tipo === "despues" ? fecha : "",
+      restr: conRestr && (restr.desde || restr.hasta || restr.dias.length || restr.nota.trim()) ? restr : null,
+      lineas: leida.lineas.map((l) => ({ clave: l.clave ?? "", descripcion: l.descripcion, cantidad: l.cantidad ?? null, unidad: l.unidad ?? "" })),
+    });
+    toast(u ? `Factura ${folio} subida: a almacén ya le salió${tipo === "pronto" ? " en el mapa" : ""}.` : `Factura ${folio} subida. No encontré la dirección en el mapa: almacén la puede ubicar a mano.`, u ? "success" : "info");
+    limpiar();
+  };
+
+  return (
+    <Card className="space-y-4 p-4">
+      <h2 className="text-base font-semibold text-slate-900">Subir factura</h2>
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-slate-800">1. ¿Cómo se entrega? <span className="text-red-600">*</span></p>
+        <div className="grid grid-cols-2 gap-2">
+          {TIPOS.map((t) => (
+            <button key={t.id} type="button" onClick={() => setTipo(t.id)} className={`rounded-xl border-2 p-3 text-left ${tipo === t.id ? "border-brand-600 bg-brand-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
+              <span className="block text-sm font-bold text-slate-900">{t.icono} {t.titulo}</span>
+              <span className="block text-xs text-slate-500">{t.texto}</span>
+            </button>
+          ))}
+        </div>
+        {tipo === "despues" && (
+          <label className="flex items-center gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Fecha de entrega
+            <input type="date" min={hoyISO()} value={fecha} onChange={(e) => setFecha(e.target.value)} className="rounded-md border border-slate-300 px-2 py-1.5" />
+          </label>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-slate-800">2. PDF de la factura <span className="font-normal text-slate-500">(en el demo acepta cualquier folio, aunque ya esté subida)</span></p>
+        <input ref={archivo} type="file" accept="application/pdf,.pdf" onChange={(e) => leer(e.target.files?.[0])} className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white" />
+        {leyendo && <p className="text-xs text-slate-500">Leyendo la factura…</p>}
+      </div>
+
+      {leida && (
+        <>
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+            <p><b>{leida.folio ?? "Sin folio"}</b> · {leida.nombreComercial || leida.cliente || leida.razonSocial || "Cliente"}</p>
+            <p className="text-xs font-semibold text-slate-700">¿A dónde se entrega?</p>
+            <div className="space-y-1.5">
+              {([["fiscal", "Dirección fiscal", leida.direccion ?? ""], ["entrega", "Otro domicilio de entrega (el que viene a la derecha en la factura)", leida.entrega?.direccion ?? ""]] as const).filter(([, , d]) => d).map(([k, t, d]) => (
+                <label key={k} className={`flex cursor-pointer items-start gap-2 rounded-md border px-2 py-1.5 text-xs ${cual === k ? "border-brand-600 bg-brand-50" : "border-slate-200"}`}>
+                  <input type="radio" name="dir" checked={cual === k} onChange={() => { setCual(k); setDir(d); }} className="mt-0.5" />
+                  <span><b>{t}</b><span className="block text-slate-600">{d}</span></span>
+                </label>
+              ))}
+            </div>
+            <Input value={dir} maxLength={300} onChange={(e) => setDir(e.target.value)} placeholder="Dirección de entrega" />
+            <details className="text-xs text-slate-600">
+              <summary className="cursor-pointer font-semibold">{leida.lineas.length} artículo(s)</summary>
+              <ul className="mt-1 space-y-0.5">{leida.lineas.map((l, i) => <li key={i}><span className="font-mono text-slate-500">{l.clave}</span> {l.descripcion} · <b>{l.cantidad} {l.unidad}</b></li>)}</ul>
+            </details>
+          </div>
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <input type="checkbox" checked={conRestr} onChange={(e) => setConRestr(e.target.checked)} className="h-4 w-4" />
+              3. El cliente tiene restricciones para recibir
+            </label>
+            {conRestr && (
+              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5">Recibe desde <input type="time" value={restr.desde} onChange={(e) => setRestr({ ...restr, desde: e.target.value })} className="rounded-md border border-slate-300 bg-white px-2 py-1" /></label>
+                  <label className="flex items-center gap-1.5">hasta <input type="time" value={restr.hasta} onChange={(e) => setRestr({ ...restr, hasta: e.target.value })} className="rounded-md border border-slate-300 bg-white px-2 py-1" /></label>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">Solo estos días:
+                  {DIAS.map((d, i) => i > 0 && (
+                    <button key={i} type="button" onClick={() => setRestr({ ...restr, dias: restr.dias.includes(i) ? restr.dias.filter((x) => x !== i) : [...restr.dias, i] })} className={`h-7 w-7 rounded-full border text-xs font-bold ${restr.dias.includes(i) ? "border-amber-700 bg-amber-600 text-white" : "border-slate-300 bg-white text-slate-600"}`}>{d}</button>
+                  ))}
+                  <span className="text-amber-800">(sin marcar = cualquier día)</span>
+                </div>
+                <Input value={restr.nota} maxLength={120} onChange={(e) => setRestr({ ...restr, nota: e.target.value })} placeholder="Otra indicación (ej. entrar por caseta 2, pedir a Juan)" />
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      <Button type="button" onClick={subir} loading={subiendo} disabled={!leida}>Subir factura</Button>
+    </Card>
+  );
+}
