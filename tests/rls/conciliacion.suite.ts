@@ -227,5 +227,58 @@ export function conciliacionSuite() {
       expect(mv).toEqual({ previo: true, vendedor_id: w.ids.s1, tomado_por: w.ids.s1 });
       expect((await q("postgres", "select estado from public.factura_recepcion where venta_id=$1", [v])).rows[0].estado).toBe("recibida");
     });
+
+    it("abonos: factura anterior con abono, recepcion del abono, y convertir un pago total en abono", async () => {
+      const tag = randomUUID().slice(0, 6).toUpperCase();
+      const sube = async (monto: number, d: string) => {
+        await q(aux, "select public.conciliacion_subir($1::jsonb)", [JSON.stringify({ banco: "BBVA", cuenta: "0170" + tag, moneda: "MXN", abonos: [{ fecha: "2026-11-20", descripcion: d, monto }] })]);
+        return (await q(jefa, "select id from public.conciliacion_movimientos where descripcion=$1", [d])).rows[0].id as string;
+      };
+      // 1) Factura anterior de 10,000: abono de 4,000 marcado como abono desde el principio.
+      const fA = `AB${tag}`;
+      const m1 = await sube(4000, `AB1 ${tag}`);
+      const vA = (await q(w.seller1, "select public.venta_anterior_crear($1, 10000, 'MXN', '2026-10-10') id", [fA])).rows[0].id;
+      expect((await q(w.seller1, "select public.conciliacion_tomar($1, $2, null, null, $2) r", [m1, [fA]])).rows[0].r[0].estado).toBe("parcial");
+      expect((await q("postgres", "select porcentaje_cobrado::float p from public.ventas where id=$1", [vA])).rows[0].p).toBe(40);
+      // Finanzas lo ve: total, abonado y resta. El otro vendedor no.
+      const a1 = (await q(aux, "select * from public.abonos_ver($1)", [w.ids.s1])).rows.filter((x) => x.venta_id === vA);
+      expect(a1).toHaveLength(1);
+      expect(a1[0]).toMatchObject({ folio: fA, estado: "por_recibir", anterior: true });
+      expect([Number(a1[0].total), Number(a1[0].abono), Number(a1[0].abonado), Number(a1[0].resta)]).toEqual([10000, 4000, 4000, 6000]);
+      expect((await q(w.seller2, "select * from public.abonos_ver()")).rows.filter((x) => x.venta_id === vA)).toHaveLength(0);
+      expect((await q(w.seller1, "select * from public.abonos_ver()")).rows.filter((x) => x.venta_id === vA)).toHaveLength(1);
+      // Solo finanzas o el comprador lo reciben.
+      expect(await failure(q(w.seller1, "select public.abono_revisar($1, 'recibida')", [a1[0].id]))).toMatch(/Solo finanzas/);
+      expect(await failure(q(aux, "select public.abono_revisar($1, 'rechazada')", [a1[0].id]))).toMatch(/por que/);
+      await q(aux, "select public.abono_revisar($1, 'recibida')", [a1[0].id]);
+      expect((await q(w.seller1, "select estado from public.abonos_ver() where id=$1", [a1[0].id])).rows[0].estado).toBe("recibida");
+      await q(w.buyer1, "select public.abono_revisar($1, 'por_recibir')", [a1[0].id]);
+      // Segundo abono de 2,500: lleva 6,500 y restan 3,500.
+      const m2 = await sube(2500, `AB2 ${tag}`);
+      await q(w.seller1, "select public.conciliacion_tomar($1, $2, null, null, $2)", [m2, [fA]]);
+      const a2 = (await q(aux, "select abono::float, abonado::float, resta::float from public.abonos_ver($1) where venta_id=$2 order by abonado", [w.ids.s1, vA])).rows;
+      expect(a2).toEqual([{ abono: 4000, abonado: 4000, resta: 6000 }, { abono: 2500, abonado: 6500, resta: 3500 }]);
+      // Ultimo pago (sin palomear abono): queda pagada.
+      const m3 = await sube(3500, `AB3 ${tag}`);
+      expect((await q(w.seller1, "select public.conciliacion_tomar($1, $2) r", [m3, [fA]])).rows[0].r[0].estado).toBe("pagada");
+
+      // 2) Se identifico como pago total (el vendedor puso 3,000 como total) y ya se entrego a finanzas: era un abono de una factura de 8,000.
+      const fB = `AC${tag}`;
+      const m4 = await sube(3000, `AB4 ${tag}`);
+      const vB = (await q(w.seller1, "select public.venta_anterior_crear($1, 3000, 'MXN', '2026-10-12') id", [fB])).rows[0].id;
+      await q(w.seller1, "select public.conciliacion_tomar($1, $2)", [m4, [fB]]);
+      await q(w.seller1, "select public.facturas_entregar($1::jsonb)", [JSON.stringify({ pagos: [{ fecha: "2026-11-20", monto: 3000, moneda: "MXN", forma: "transferencia", ventas: [vB] }] })]);
+      expect(await failure(q(w.seller2, "select public.venta_es_abono($1, 8000)", [vB]))).toMatch(/No autorizado/);
+      // Sin corregir el total el pago la cubre toda: no es un abono.
+      expect(await failure(q(aux, "select public.venta_es_abono($1)", [vB]))).toMatch(/cubren toda la factura/);
+      expect((await q("postgres", "select porcentaje_cobrado::float p from public.ventas where id=$1", [vB])).rows[0].p).toBe(100);
+      const r = (await q(aux, "select public.venta_es_abono($1, 8000) r", [vB])).rows[0].r;
+      expect(r).toMatchObject({ pct: 37.5, total: 8000, resta: 5000 });
+      const vb = (await q("postgres", "select porcentaje_cobrado::float p, fecha_cobro, monto::float m from public.ventas where id=$1", [vB])).rows[0];
+      expect(vb).toEqual({ p: 37.5, fecha_cobro: null, m: 8000 });
+      expect((await q("postgres", "select estado from public.factura_recepcion where venta_id=$1", [vB])).rows[0].estado).toBe("rechazada");
+      const ab = (await q(aux, "select estado, abono::float, resta::float from public.abonos_ver($1) where venta_id=$2", [w.ids.s1, vB])).rows;
+      expect(ab).toEqual([{ estado: "por_recibir", abono: 3000, resta: 5000 }]);
+    });
   });
 }

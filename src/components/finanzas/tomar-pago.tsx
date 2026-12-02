@@ -17,8 +17,9 @@ import { money2 } from "@/lib/ventas";
  * se pide su comision aqui mismo y queda pagada con la fecha del abono. Si no la ha subido, el pago
  * queda apartado hasta que suba el PDF.
  */
-type Fila = { folio: string; tipo: "" | "anterior" | "nueva"; total: string; fecha: string };
-const filaVacia = (folio = ""): Fila => ({ folio, tipo: "", total: "", fecha: "" });
+/** abono: null = se sugiere solo (si el total de la factura es mayor que el pago). */
+type Fila = { folio: string; tipo: "" | "anterior" | "nueva"; total: string; fecha: string; abono: boolean | null };
+const filaVacia = (folio = ""): Fila => ({ folio, tipo: "", total: "", fecha: "", abono: null });
 const normF = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovConc; onClose: () => void; today?: string; almacen?: boolean }) {
@@ -57,13 +58,15 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
     setFacturas(null);
   };
   const deFila = (f: Fila) => facturas?.find((x) => normF(x.folio) === normF(f.folio));
-  const porCobrar = (facturas ?? []).filter((f) => f.venta_id && !f.pagada && !f.parcial);
+  const porCobrar = (facturas ?? []).filter((f) => f.venta_id && !f.pagada && !f.parcial && !f.anterior);
   const incompletas: { folio: string; x: FilaCom | null }[] = porCobrar.flatMap((f): { folio: string; x: FilaCom | null }[] => (f.filas.length ? f.filas.filter((x) => !completa(x)).map((x) => ({ folio: f.folio, x })) : [{ folio: f.folio, x: null }]));
   const faltaComision = incompletas.length > 0;
   const sinEncontrar = filas.filter((f) => f.folio.trim() && facturas && !deFila(f)?.venta_id);
   const faltaTipo = sinEncontrar.filter((f) => !f.tipo);
   const faltaTotal = sinEncontrar.filter((f) => f.tipo === "anterior" && !(Number(f.total) > 0));
   const faltaFecha = sinEncontrar.filter((f) => f.tipo === "anterior" && !(f.fecha && f.fecha < "2026-11-01"));
+  // Factura de antes de noviembre que este pago no cubre completa: es un abono (se puede quitar la palomita).
+  const esAbono = (f: Fila) => f.tipo === "anterior" && (f.abono ?? (Number(f.total) > mov.monto + 1 && sinEncontrar.length === 1 && (facturas ?? []).filter((x) => x.venta_id).length === 0));
   // Suma con IVA: el total de las de la bitacora + el total neto de las anteriores.
   const suma = (facturas ?? []).reduce((a, f) => a + (f.monto ?? 0), 0) + sinEncontrar.filter((f) => f.tipo === "anterior").reduce((a, f) => a + (Number(f.total) || 0), 0);
   const tomar = () =>
@@ -79,7 +82,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
         const r = await comisionesVentaAction(f.venta_id!, f.filas.map(payloadDe));
         if (!r.ok) return toast(`${f.folio}: ${r.error}`, "error");
       }
-      const r = await tomarPagoAction(mov.id, folios, undefined, facturas.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio));
+      const r = await tomarPagoAction(mov.id, folios, undefined, [...facturas.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio), ...sinEncontrar.filter(esAbono).map((f) => f.folio.trim().toUpperCase())]);
       if (!r.ok) return toast(r.error, "error");
       const pagadas = r.resultado.filter((x) => x.estado === "pagada").length;
       const pendientes = r.resultado.filter((x) => x.estado === "pendiente").length;
@@ -162,7 +165,22 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                         <input type="number" min={0} step="0.01" value={fila.total} onChange={(e) => cambiar(i, { total: e.target.value })} className="w-32 px-1 py-1.5 text-right text-sm outline-none" placeholder="0.00" aria-label={`Total neto con IVA de ${fila.folio}`} />
                       </span>
                     </label>
-                    <span className="w-full text-slate-500">{fila.fecha && fila.fecha >= "2026-11-01" ? <b className="text-red-700">Esa fecha es de noviembre o después: esa factura se sube con su PDF.</b> : "No tienes que subir el PDF. Queda en tu bitácora como pagada y la puedes entregar en Recepción de facturas."}</span>
+                    <span className="w-full text-slate-500">{fila.fecha && fila.fecha >= "2026-11-01" ? <b className="text-red-700">Esa fecha es de noviembre o después: esa factura se sube con su PDF.</b> : esAbono(fila) ? "No tienes que subir el PDF. Queda en tu bitácora con lo que falta por cobrar." : "No tienes que subir el PDF. Queda en tu bitácora como pagada y la puedes entregar en Recepción de facturas."}</span>
+                    {Number(fila.total) > 0 && (
+                      <label className="flex w-full items-start gap-2 rounded-md bg-sky-50 px-2 py-1.5 text-sky-900">
+                        <input type="checkbox" className="mt-0.5" checked={esAbono(fila)} onChange={(e) => cambiar(i, { abono: e.target.checked })} />
+                        <span>
+                          <b>Es un abono</b>: este pago no cubre toda la factura.{" "}
+                          {esAbono(fila) && (() => {
+                            const total = Number(fila.total);
+                            const resta = Math.max(0, total - mov.monto);
+                            return resta > 0
+                              ? <>Con este abono de {money2(mov.monto, mov.moneda)} <b>te van a faltar {money2(resta, mov.moneda)}</b> de {money2(total, mov.moneda)}. Cuando llegue otro pago de esta factura, identifícalo con el mismo folio y se descuenta solo. Finanzas lo ve en Recepción de abonos.</>
+                              : <b className="text-amber-800">El pago cubre todo el total que pusiste: quita la palomita o revisa el total.</b>;
+                          })()}
+                        </span>
+                      </label>
+                    )}
                     </div>
                   )}
                   {fila.tipo === "nueva" && (
@@ -200,7 +218,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                 <div className="mt-1 space-y-1.5 pl-7">
                   <label className="flex items-start gap-2 rounded-md bg-sky-50 px-2 py-1.5 text-xs text-sky-900">
                     <input type="checkbox" className="mt-0.5" checked={f.parcial} onChange={(e) => setFacturas((x) => x!.map((y, j) => (j === k ? { ...y, parcial: e.target.checked } : y)))} />
-                    <span><b>Es un abono parcial</b>: la factura todavía no se termina de pagar{f.cobrado > 0 ? ` (lleva ${Math.round(f.cobrado)}% cobrado)` : ""}. El abono se descuenta de lo que falta (sin poner porcentajes) y no se pide la comisión todavía.</span>
+                    <span><b>Es {f.cobrado > 0 ? "otro abono" : "un abono parcial"}</b>: la factura todavía no se termina de pagar{f.cobrado > 0 ? ` (lleva ${Math.round(f.cobrado)}% cobrado)` : ""}. El abono se descuenta de lo que falta (sin poner porcentajes) y no se pide la comisión todavía.</span>
                   </label>
                   {f.parcial ? (
                     <p className="text-xs text-sky-800">
@@ -212,6 +230,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                       Cuando llegue el último abono, identifícalo sin palomear esta casilla y la factura quedará pagada.
                     </p>
                   ) : (
+                    f.anterior ? <p className="text-xs text-green-800">Con este pago la factura queda pagada completa y ya la puedes entregar en Recepción de facturas.</p> :
                     <>
                       <p className="text-xs text-green-800">Quedará pagada con fecha {new Date(`${mov.fecha}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}. Revisa la comisión (ya trae lo que capturaste):</p>
                       <ComisionEditor filas={f.filas} setFilas={(fs) => setFacturas((x) => x!.map((y, j) => (j === k ? { ...y, filas: fs } : y)))} moneda={f.moneda ?? "MXN"} />
@@ -231,7 +250,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
 
       {facturas && (
         <div className="space-y-2">
-          {suma > 0 && Math.abs(suma - mov.monto) >= 1 && (
+          {suma > 0 && Math.abs(suma - mov.monto) >= 1 && !sinEncontrar.some(esAbono) && !facturas.some((f) => f.parcial) && (
             <p className="text-xs text-amber-800">Las facturas suman {money2(suma, mov.moneda)} con IVA y el abono es de {money2(mov.monto, mov.moneda)}. Revisa que estén todas.</p>
           )}
           <div className="flex flex-wrap items-center gap-2">

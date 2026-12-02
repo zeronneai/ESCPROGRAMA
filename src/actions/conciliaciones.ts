@@ -70,6 +70,8 @@ export interface FacturaBuscada {
   moneda: string | null;
   fecha: string | null;
   pagada: boolean;
+  /** Factura de antes de noviembre (solo folio y total): no lleva comision en el portal. */
+  anterior?: boolean;
   /** % cobrado de la factura antes de este abono */
   cobrado: number;
   lineas: { id: string; clave: string | null; descripcion: string; cantidad: number | null; importe: number | null; envio: number | null; comision_pct: number | null }[];
@@ -83,7 +85,7 @@ export async function buscarFacturasAction(folios: string[]): Promise<Result<{ f
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("ventas")
-    .select("id, factura, fecha, monto, moneda, porcentaje_cobrado, created_at, customers(nombre)")
+    .select("id, factura, fecha, monto, moneda, porcentaje_cobrado, anterior, created_at, customers(nombre)")
     .eq("vendedor_id", u.id)
     .eq("tipo", "venta")
     .is("cancelada_at", null)
@@ -91,7 +93,7 @@ export async function buscarFacturasAction(folios: string[]): Promise<Result<{ f
     .order("created_at", { ascending: false })
     .limit(3000);
   if (error) return { ok: false, error: friendlyError(error.message) };
-  type V = { id: string; factura: string; fecha: string; monto: string | null; moneda: string; porcentaje_cobrado: string; customers: { nombre: string } | null };
+  type V = { id: string; factura: string; fecha: string; monto: string | null; moneda: string; porcentaje_cobrado: string; anterior?: boolean; customers: { nombre: string } | null };
   // El folio se compara sin espacios ni guiones (FP 5736 = FP-5736 = FP5736).
   const norm = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const porFolio = new Map<string, V>();
@@ -117,7 +119,7 @@ export async function buscarFacturasAction(folios: string[]): Promise<Result<{ f
     facturas: lista.map((folio) => {
       const v = porFolio.get(norm(folio));
       return v
-        ? { folio, venta_id: v.id, cliente: v.customers?.nombre ?? null, monto: v.monto == null ? null : Number(v.monto), moneda: v.moneda, fecha: v.fecha.slice(0, 10), pagada: Number(v.porcentaje_cobrado) >= 100, cobrado: Number(v.porcentaje_cobrado ?? 0), lineas: lineas.get(v.id) ?? [] }
+        ? { folio, venta_id: v.id, cliente: v.customers?.nombre ?? null, monto: v.monto == null ? null : Number(v.monto), moneda: v.moneda, fecha: v.fecha.slice(0, 10), pagada: Number(v.porcentaje_cobrado) >= 100, cobrado: Number(v.porcentaje_cobrado ?? 0), anterior: !!v.anterior, lineas: lineas.get(v.id) ?? [] }
         : { folio, venta_id: null, cliente: null, monto: null, moneda: null, fecha: null, pagada: false, cobrado: 0, lineas: [] };
     }),
   };

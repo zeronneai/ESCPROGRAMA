@@ -49,6 +49,32 @@ export async function revisarFacturaAction(id: string, estado: "por_revisar" | "
   return { ok: true };
 }
 
+/** Finanzas o el comprador reciben (o rechazan) un abono. "por_recibir" lo deshace. */
+export async function revisarAbonoAction(id: string, estado: "por_recibir" | "recibida" | "rechazada", motivo?: string): Promise<Result> {
+  await requireUser();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Abono inválido" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("abono_revisar", { p_id: id, p_estado: estado, p_motivo: (motivo ?? "").slice(0, 500) || null });
+  if (error) return { ok: false, error: /abono_revisar/.test(error.message) ? "Falta correr la actualización 0121 en la base." : friendlyError(error.message) };
+  revalidar();
+  return { ok: true };
+}
+
+/** Un pago identificado como pago total en realidad era un abono: la factura vuelve a por cobrar con lo que resta. */
+export async function ventaEsAbonoAction(ventaId: string, total?: number | null): Promise<Result<{ pct: number; total: number; resta: number }>> {
+  await requireUser();
+  if (!z.string().uuid().safeParse(ventaId).success) return { ok: false, error: "Factura inválida" };
+  if (total != null && !(Number.isFinite(total) && total > 0 && total < 1_000_000_000)) return { ok: false, error: "Pon el total de la factura (con IVA)" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("venta_es_abono", { p_venta: ventaId, p_total: total ?? null });
+  if (error) return { ok: false, error: /venta_es_abono/.test(error.message) && /function|schema cache/i.test(error.message) ? "Falta correr la actualización 0121 en la base." : friendlyError(error.message) };
+  revalidar();
+  revalidatePath("/vendedor/bitacora");
+  revalidatePath("/vendedor/conciliaciones");
+  const d = (data ?? {}) as { pct?: number; total?: number; resta?: number };
+  return { ok: true, pct: Number(d.pct ?? 0), total: Number(d.total ?? 0), resta: Number(d.resta ?? 0) };
+}
+
 /** Anotacion en una entrega (finanzas o el vendedor). */
 export async function notaEntregaAction(entregaId: string, texto: string): Promise<Result> {
   await requireUser();

@@ -93,4 +93,38 @@ export async function cargarEntregas(supabase: SupabaseClient, vendedorId: strin
   };
 }
 
+/** Un abono identificado (pago parcial de una factura) y su recepcion en finanzas. */
+export interface AbonoRec {
+  id: string;
+  venta_id: string;
+  vendedor_id: string;
+  vendedor: string | null;
+  folio: string | null;
+  cliente: string | null;
+  anterior: boolean;
+  total: number;
+  moneda: string;
+  abono: number;
+  fecha: string;
+  referencia: string | null;
+  /** Lo abonado a la factura hasta este abono (incluyendolo). */
+  abonado: number;
+  resta: number;
+  pagada: boolean;
+  estado: "por_recibir" | "recibida" | "rechazada";
+  motivo: string | null;
+  revisado_at: string | null;
+}
+
+/** Abonos de un vendedor (o de todos si no se pasa). Sin la actualizacion 0121 regresa falta=true. */
+export async function cargarAbonos(supabase: SupabaseClient, vendedorId?: string): Promise<{ abonos: AbonoRec[]; falta: boolean }> {
+  const { data, error } = await supabase.rpc("abonos_ver", vendedorId ? { p_vendedor: vendedorId } : {});
+  if (error) return { abonos: [], falta: true };
+  type A = Omit<AbonoRec, "total" | "abono" | "abonado" | "resta"> & { total: string; abono: string; abonado: string; resta: string };
+  return {
+    abonos: ((data ?? []) as A[]).map((a) => ({ ...a, anterior: !!a.anterior, total: Number(a.total), abono: Number(a.abono), abonado: Number(a.abonado), resta: Number(a.resta), fecha: String(a.fecha).slice(0, 10) })),
+    falta: false,
+  };
+}
+
 export const fechaCorta = (d: string) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "");

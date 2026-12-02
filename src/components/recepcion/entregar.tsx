@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { entregarFacturasAction } from "@/actions/recepcion";
 import { toast } from "@/components/feedback-global";
+import { EsSoloAbono } from "@/components/recepcion/abonos";
 import { enPeriodo, enRango, FILTRO_VACIO, FiltroFechas, type Filtro } from "@/components/filtro-fechas";
 import { Button, Card, Input, Select } from "@/components/ui";
 import { fechaCorta, FORMAS_PAGO, type FormaPago } from "@/lib/recepcion";
@@ -150,7 +151,8 @@ export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponib
           {visibles.map((f) => {
             const on = sel.includes(f.id);
             return (
-              <label key={f.id} className={`flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm ${on ? "bg-green-50" : "hover:bg-slate-50"}`}>
+              <div key={f.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 text-sm ${on ? "bg-green-50" : "hover:bg-slate-50"}`}>
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                 <input type="checkbox" checked={on} onChange={() => toggle(f.id)} className="h-5 w-5 accent-green-600" />
                 <span className="min-w-0 flex-1">
                   <span className="font-semibold text-slate-900">{f.factura}</span>
@@ -159,6 +161,8 @@ export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponib
                 </span>
                 <span className="shrink-0 tabular-nums text-slate-700">{money(f.monto, f.moneda)} <span className="text-[10px] text-slate-400">con IVA</span>{f.anterior && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">antes de nov.</span>}</span>
               </label>
+              {!demo && !on && <EsSoloAbono ventaId={f.id} folio={f.factura} monto={f.monto} moneda={f.moneda} anterior={f.anterior} />}
+              </div>
             );
           })}
           {visibles.length === 0 && <p className="px-3 py-4 text-sm text-slate-500">Ninguna factura coincide.</p>}

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { notaEntregaAction, revisarFacturaAction } from "@/actions/recepcion";
 import { toast } from "@/components/feedback-global";
+import { EsSoloAbono } from "@/components/recepcion/abonos";
 import { Button, Card, Input } from "@/components/ui";
 import { enPeriodo, enRango, FILTRO_VACIO, FiltroFechas, type Filtro } from "@/components/filtro-fechas";
 import { fechaCorta, FORMAS_PAGO, type EntregaRec, type FacturaRec } from "@/lib/recepcion";
@@ -160,6 +161,7 @@ export function EntregasHistorial({ entregas, modo, demo }: { entregas: EntregaR
                               {finanzas && <button type="button" disabled={pend} onClick={() => revisar(f, "por_revisar")} className="text-xs text-slate-500 hover:underline">Deshacer</button>}
                             </span>
                           )}
+                          {!demo && modo !== "lectura" && f.estado === "por_revisar" && <EsSoloAbono ventaId={f.venta_id} folio={f.factura} monto={f.monto} moneda={f.moneda} anterior={f.anterior} />}
                         </div>
                         {f.estado === "rechazada" && f.motivo && <p className="text-xs font-medium text-red-800">Motivo: {f.motivo}{modo === "vendedor" ? " · ya puedes volver a entregarla" : ""}</p>}
                         {rechazo?.id === f.id && (

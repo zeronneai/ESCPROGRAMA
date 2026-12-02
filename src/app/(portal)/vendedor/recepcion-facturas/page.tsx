@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { AbonosRecepcion } from "@/components/recepcion/abonos";
 import { EntregarFacturas, type FacturaDisponible } from "@/components/recepcion/entregar";
 import { EntregasHistorial } from "@/components/recepcion/historial";
 import { Card, PageHeader, StatCard } from "@/components/ui";
 import { requireRoles } from "@/lib/auth/sales";
-import { cargarEntregas } from "@/lib/recepcion";
+import { cargarAbonos, cargarEntregas } from "@/lib/recepcion";
 import { createClient } from "@/lib/supabase/server";
 import { fmtMonedas, porMoneda } from "@/lib/ventas";
 
@@ -29,6 +30,7 @@ export default async function RecepcionFacturasVendedor() {
   ]);
   // Facturas repetidas: si otra persona ya entrego ese mismo folio, aqui ya no sale por entregar.
   const { data: yaOtros } = await supabase.rpc("recepcion_folios_ya_entregados");
+  const ab = await cargarAbonos(supabase, u.id);
   const entregadosOtros = new Set(((yaOtros ?? []) as string[]).map(String));
   const normF = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
   // Sin la actualizacion 0108 no existe "anterior".
@@ -57,10 +59,11 @@ export default async function RecepcionFacturasVendedor() {
         <StatCard label="Rechazadas" value={disponibles.filter((d) => d.rechazada).length} tone={disponibles.some((d) => d.rechazada) ? "red" : "default"} hint="Vuélvelas a entregar" />
       </div>
       <p className="text-xs text-slate-500">
-        Aquí solo salen las facturas cobradas al 100%. Si una no aparece, márcala como cobrada en{" "}
+        Aquí solo salen las facturas cobradas al 100%. Si un pago fue solo un abono, pícale a «Es solo un abono» en esa factura. Si una no aparece, márcala como cobrada en{" "}
         <Link href="/vendedor/bitacora?ver=por_cobrar" className="text-brand-700 underline">Ventas diarias</Link>.
       </p>
       {!sinTabla && <EntregarFacturas facturas={disponibles} />}
+      <AbonosRecepcion abonos={ab.abonos} falta={ab.falta} modo="vendedor" />
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-slate-900">Mis entregas a finanzas</h2>
         <EntregasHistorial entregas={hist.entregas} modo="vendedor" />
