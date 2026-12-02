@@ -1,5 +1,6 @@
 "use client";
 
+import { InstalarApp } from "@/components/instalar-app";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -155,6 +156,7 @@ export function PortalNav({
           <div className="flex-1 md:hidden" />
 
           <div className="flex items-center gap-2">
+            <InstalarApp variante="compacto" />
             {bell}
             <div className="relative hidden md:block" ref={menuRef}>
               <button
@@ -265,6 +267,7 @@ export function PortalNav({
                 <Icon name="close" className="h-5 w-5" />
               </button>
             </div>
+            <InstalarApp variante="ancho" className="mb-2" />
             {secondary.length > 0 && (
               <div className="mt-1 grid grid-cols-3 gap-2">
                 {secondary.map((i) => (

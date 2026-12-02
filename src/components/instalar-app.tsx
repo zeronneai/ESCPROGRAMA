@@ -42,7 +42,7 @@ const soDe = (): So => {
  * Boton grande para instalar ESC One en el celular. En Android (Chrome) abre el aviso de instalar;
  * en iPhone explica los 2 pasos de Safari (Apple no deja instalar con un boton); en la compu, igual con Chrome o Edge.
  */
-export function InstalarApp({ para, className = "" }: { para?: string; className?: string }) {
+export function InstalarApp({ para, className = "", variante = "grande" }: { para?: string; className?: string; variante?: "grande" | "compacto" | "ancho" }) {
   const [so, setSo] = useState<So>("otro");
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [yaEsApp, setYaEsApp] = useState(false);
@@ -68,14 +68,29 @@ export function InstalarApp({ para, className = "" }: { para?: string; className
     setAyuda(true);
   };
 
-  if (yaEsApp) return <span className={`inline-flex items-center gap-1.5 rounded-xl bg-green-100 px-3 py-2 text-xs font-bold text-green-800 ${className}`}>✓ Ya estás en la app</span>;
+  if (yaEsApp) return variante === "grande" ? <span className={`inline-flex items-center gap-1.5 rounded-xl bg-green-100 px-3 py-2 text-xs font-bold text-green-800 ${className}`}>✓ Ya estás en la app</span> : null;
 
   return (
     <>
-      <button type="button" onClick={instalar} className={`inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white shadow-md hover:bg-slate-800 active:scale-[0.98] ${className}`}>
-        <span aria-hidden className="text-lg leading-none">📲</span>
-        <span className="text-left leading-tight">Instalar app{para && <span className="block text-[10px] font-semibold opacity-75">{para}</span>}</span>
-      </button>
+      {variante === "compacto" ? (
+        <button type="button" onClick={instalar} className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-900 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-slate-800 active:scale-[0.97] ${className}`}>
+          <span aria-hidden>📲</span>Instalar app
+        </button>
+      ) : variante === "ancho" ? (
+        <button type="button" onClick={instalar} className={`flex w-full items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3.5 text-left text-white shadow-md hover:bg-slate-800 active:scale-[0.99] ${className}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon-192.png" alt="" width={40} height={40} className="rounded-xl bg-white" />
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-base font-bold">📲 Instalar app en tu celular</span>
+            <span className="block text-xs text-white/75">{para ?? "Queda en tu pantalla de inicio, se abre como app"}</span>
+          </span>
+        </button>
+      ) : (
+        <button type="button" onClick={instalar} className={`inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white shadow-md hover:bg-slate-800 active:scale-[0.98] ${className}`}>
+          <span aria-hidden className="text-lg leading-none">📲</span>
+          <span className="text-left leading-tight">Instalar app{para && <span className="block text-[10px] font-semibold opacity-75">{para}</span>}</span>
+        </button>
+      )}
       {ayuda && (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-900/60 p-3 sm:items-center" onClick={() => setAyuda(false)}>
           <div className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-5 text-slate-800 shadow-2xl" onClick={(e) => e.stopPropagation()}>
