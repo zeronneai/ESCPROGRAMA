@@ -72,6 +72,36 @@ export function Mapa({ centro, marcas, trazos = [], base, onPick, alto = 520, ch
     }
   }
   const zoom = (d: number) => setZ((v) => Math.min(17, Math.max(10, v + d)));
+  // Zoom con la rueda del mouse hacia donde esta el cursor. Listener nativo (no pasivo) para que la pagina
+  // no se mueva mientras el mouse esta sobre el mapa.
+  const vista = useRef({ z, c, ancho, alto });
+  vista.current = { z, c, ancho, alto };
+  const ultimaRueda = useRef(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const rueda = (e: WheelEvent) => {
+      e.preventDefault();
+      const ahora = Date.now();
+      // Un touchpad manda muchos eventos seguidos: un paso de zoom cada 180 ms.
+      if (ahora - ultimaRueda.current < 180 || Math.abs(e.deltaY) < 2) return;
+      ultimaRueda.current = ahora;
+      const v = vista.current;
+      const nz = Math.min(17, Math.max(10, v.z + (e.deltaY < 0 ? 1 : -1)));
+      if (nz === v.z) return;
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left - v.ancho / 2;
+      const my = e.clientY - r.top - v.alto / 2;
+      // El punto bajo el cursor se queda bajo el cursor.
+      const cp0 = px(v.c.lat, v.c.lng, v.z);
+      const bajo = geo(cp0.x + mx, cp0.y + my, v.z);
+      const b1 = px(bajo.lat, bajo.lng, nz);
+      setC(geo(b1.x - mx, b1.y - my, nz));
+      setZ(nz);
+    };
+    el.addEventListener("wheel", rueda, { passive: false });
+    return () => el.removeEventListener("wheel", rueda);
+  }, []);
   /** Encuadra todos los puntos. */
   const encuadrar = () => {
     const ps = [...marcas, ...(base ? [base] : [])];
