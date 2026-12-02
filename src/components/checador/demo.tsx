@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/feedback-global";
 import { Button, Card, Input } from "@/components/ui";
-import { cargarRostro, detectar, distancia, foto, parecido, UMBRAL } from "@/lib/rostro";
+import { cargarRostro, detectar, dibujar, distancia, foto, identificar, parecido, UMBRAL, type Deteccion } from "@/lib/rostro";
 
 export interface UsuarioSistema { id: string; nombre: string; rol: string }
 interface Rostro { id: string; nombre: string; rol: string; descriptores: number[][]; foto: string; at: string; consentimiento: boolean }
@@ -11,7 +11,7 @@ interface Checada { id: string; usuario: string; nombre: string; tipo: "entrada"
 interface Datos { rostros: Record<string, Rostro>; checadas: Checada[] }
 
 const LLAVE = "esc-demo-checador-v1";
-const MUESTRAS = 5;
+const MUESTRAS = 6;
 const hoy = () => new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
 const hora = () => new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
 const diaClave = () => new Date().toLocaleDateString("en-CA");
@@ -70,6 +70,7 @@ export function ChecadorDemo({ usuarios }: { usuarios: UsuarioSistema[] }) {
   const [modelos, setModelos] = useState<"cargando" | "listos" | "error">("cargando");
   const [entrada, setEntrada] = useState("08:00");
   const [tolerancia, setTolerancia] = useState(10);
+  const [vivoActivo, setVivoActivo] = useState(true);
 
   useEffect(() => {
     setDatos(leer());
@@ -114,7 +115,11 @@ export function ChecadorDemo({ usuarios }: { usuarios: UsuarioSistema[] }) {
 
       {vista === "registrar" && <Registrar usuarios={usuarios} datos={datos} cambiar={cambiar} listos={modelos === "listos"} />}
       {vista === "checadas" && <Checadas datos={datos} cambiar={cambiar} entrada={entrada} setEntrada={setEntrada} tolerancia={tolerancia} setTolerancia={setTolerancia} />}
-      {kiosco && <Kiosco datos={datos} cambiar={cambiar} salir={salirChecador} />}
+      <label className="flex items-center gap-2 text-xs text-slate-600">
+        <input type="checkbox" checked={vivoActivo} onChange={(e) => setVivoActivo(e.target.checked)} className="h-4 w-4" />
+        Pedir prueba de vida al checar (parpadear o voltear tantito la cabeza, para que no se pueda checar con una foto)
+      </label>
+      {kiosco && <Kiosco datos={datos} cambiar={cambiar} salir={salirChecador} vivoActivo={vivoActivo} />}
     </div>
   );
 }
@@ -128,6 +133,8 @@ function Registrar({ usuarios, datos, cambiar, listos }: { usuarios: UsuarioSist
   const [tomando, setTomando] = useState(false);
   const [muestras, setMuestras] = useState<number[][]>([]);
   const [aviso, setAviso] = useState("");
+  const [calidad, setCalidad] = useState<number | null>(null);
+  const lienzo = useRef<HTMLCanvasElement>(null);
   const { video, error, lista } = useCamara(tomando, frente);
   const ultima = useRef<number[] | null>(null);
 
@@ -143,24 +150,28 @@ function Registrar({ usuarios, datos, cambiar, listos }: { usuarios: UsuarioSist
     let fotoFinal = "";
     const ciclo = async () => {
       const f = await cargarRostro();
+      const pasos = ["Mira de frente", "Voltea tantito a tu izquierda", "Voltea tantito a tu derecha", "Sube un poco la barbilla", "Baja un poco la barbilla", "De frente otra vez"];
       while (vivo && tomadas.length < MUESTRAS) {
-        const r = video.current ? await detectar(f, video.current).catch(() => null) : null;
+        const r = video.current ? await detectar(f, video.current, "completo").catch(() => null) : null;
         if (!vivo) return;
-        if (!r) setAviso("No veo tu cara. Acércate y mira a la cámara.");
-        else if (r.caja.w < (video.current?.videoWidth ?? 640) * 0.22) setAviso("Acércate un poco más.");
-        else if (r.score < 0.7) setAviso("Ponte de frente, con buena luz.");
-        else {
+        const ancho = video.current?.videoWidth ?? 640;
+        dibujar(lienzo.current, video.current, r, r && r.score >= 0.6 && r.caja.w >= ancho * 0.15 ? "#4ade80" : "#fbbf24", frente);
+        if (!r) setAviso("No veo tu cara. Acércate y mira a la cámara, con luz de frente.");
+        else if (r.caja.w < ancho * 0.15) setAviso("Acércate un poco más.");
+        else if (r.score < 0.6) setAviso("Ponte de frente, con buena luz (sin contraluz).");
+        else if (r.descriptor) {
+          setCalidad(Math.round(r.score * 100));
           const v = Array.from(r.descriptor);
-          // Muestras un poco distintas entre si (mueve tantito la cabeza) para que reconozca mejor.
-          if (!ultima.current || distancia(ultima.current, v) > 0.08) {
+          // Muestras un poco distintas entre si (distintos angulos) para que reconozca mejor.
+          if (!ultima.current || distancia(ultima.current, v) > 0.05 || tomadas.length === 0) {
             tomadas = [...tomadas, v];
             ultima.current = v;
             setMuestras(tomadas);
-            if (tomadas.length === 3) fotoFinal = foto(video.current!, r.caja, frente);
-            setAviso(tomadas.length < MUESTRAS ? "Bien. Mueve tantito la cabeza a los lados." : "Listo");
+            if (tomadas.length === 1) fotoFinal = foto(video.current!, r.caja, frente);
           }
+          setAviso(tomadas.length < MUESTRAS ? `${pasos[tomadas.length]} (${tomadas.length}/${MUESTRAS})` : "Listo");
         }
-        await new Promise((ok) => setTimeout(ok, 350));
+        await new Promise((ok) => setTimeout(ok, 250));
       }
       if (!vivo) return;
       // Si ya estaba registrada otra persona con esta cara, se avisa (no se registra dos veces).
@@ -249,7 +260,8 @@ function Registrar({ usuarios, datos, cambiar, listos }: { usuarios: UsuarioSist
           {tomando ? (
             <>
               <video ref={video} playsInline muted className={`h-full w-full object-cover ${frente ? "-scale-x-100" : ""}`} />
-              <div className="pointer-events-none absolute inset-[14%] rounded-[45%] border-4 border-white/70" />
+              <canvas ref={lienzo} className="pointer-events-none absolute inset-0 h-full w-full" />
+              {calidad != null && <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white">Rostro detectado · calidad {calidad}%</span>}
               <div className="absolute inset-x-0 bottom-0 space-y-2 bg-gradient-to-t from-black/80 to-transparent p-4 text-center text-white">
                 <p className="text-sm font-semibold">{error ?? aviso}</p>
                 <div className="mx-auto flex max-w-[200px] gap-1">{Array.from({ length: MUESTRAS }).map((_, i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < muestras.length ? "bg-green-400" : "bg-white/30"}`} />)}</div>
@@ -270,13 +282,14 @@ const registrados = (d: Datos) => Object.values(d.rostros).sort((a, b) => a.nomb
  * Checador de la entrada (celular fijo): solo un boton. Abre la camara frontal, reconoce quien es,
  * pide parpadear (para que no se cheque con una foto), registra entrada o salida con dia y hora y regresa al boton.
  */
-function Kiosco({ datos, cambiar, salir }: { datos: Datos; cambiar: (fn: (d: Datos) => Datos) => void; salir: () => void }) {
+function Kiosco({ datos, cambiar, salir, vivoActivo }: { datos: Datos; cambiar: (fn: (d: Datos) => Datos) => void; salir: () => void; vivoActivo: boolean }) {
   const [fase, setFase] = useState<"listo" | "camara" | "ok" | "no">("listo");
   const [msg, setMsg] = useState("");
   const [res, setRes] = useState<Checada | null>(null);
   const [reloj, setReloj] = useState({ h: hora(), d: hoy() });
   const { video, error, lista } = useCamara(fase === "camara", true);
   const toques = useRef<number[]>([]);
+  const lienzo = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const t = setInterval(() => setReloj({ h: new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" }), d: hoy() }), 1000);
@@ -300,46 +313,76 @@ function Kiosco({ datos, cambiar, salir }: { datos: Datos; cambiar: (fn: (d: Dat
     let vivo = true;
     const ciclo = async () => {
       const f = await cargarRostro();
-      const fin = Date.now() + 12000;
+      const personas = Object.values(datos.rostros);
+      const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+      // 1) Quien es: varias lecturas con el detector preciso; se necesitan 2 lecturas seguras de la misma persona.
+      let fin = Date.now() + 10000;
       let quien: { r: Rostro; dist: number } | null = null;
-      let abiertos = false;
-      let parpadeo = false;
-      let caja = null as Parameters<typeof foto>[1];
+      let mejorVisto: number | null = null;
+      let vioCara = false;
+      let caja: Deteccion["caja"] | null = null;
+      const votos: Record<string, number> = {};
       setMsg("Mira a la cámara");
-      while (vivo && Date.now() < fin) {
-        const r = video.current ? await detectar(f, video.current).catch(() => null) : null;
+      while (vivo && Date.now() < fin && !quien) {
+        const r = video.current ? await detectar(f, video.current, "completo").catch(() => null) : null;
         if (!vivo) return;
-        if (!r) {
-          setMsg("Mira a la cámara");
-        } else {
-          let mejor: { r: Rostro; dist: number } | null = null;
-          for (const x of Object.values(datos.rostros)) {
-            const dist = Math.min(...x.descriptores.map((dd) => distancia(dd, r.descriptor)));
-            if (!mejor || dist < mejor.dist) mejor = { r: x, dist };
-          }
-          if (mejor && mejor.dist < UMBRAL) {
-            if (!quien || quien.r.id !== mejor.r.id) {
-              quien = mejor;
-              abiertos = false;
-              parpadeo = false;
-            } else if (mejor.dist < quien.dist) quien = mejor;
-            caja = r.caja;
-            // Prueba de vida: ojos abiertos y luego un parpadeo.
-            if (r.ojos > 0.26) abiertos = true;
-            if (abiertos && r.ojos < 0.21) parpadeo = true;
-            setMsg(parpadeo ? "¡Listo!" : `Hola ${quien.r.nombre.split(" ")[0]}, parpadea`);
-            if (parpadeo) break;
-          } else {
-            setMsg("Acércate y mira de frente");
-          }
+        if (!r?.descriptor) {
+          dibujar(lienzo.current, video.current, null, "#fff", true);
+          setMsg(vioCara ? "No te muevas, mira a la cámara" : "Acércate y mira a la cámara");
+          await espera(80);
+          continue;
         }
-        await new Promise((ok) => setTimeout(ok, 120));
+        vioCara = true;
+        const id = identificar(r.descriptor, personas);
+        if (id) mejorVisto = mejorVisto == null ? id.dist : Math.min(mejorVisto, id.dist);
+        dibujar(lienzo.current, video.current, r, id?.seguro ? "#4ade80" : "#fbbf24", true);
+        if (id?.seguro) {
+          votos[id.persona.id] = (votos[id.persona.id] ?? 0) + 1;
+          setMsg(`Reconociendo… ${parecido(id.dist)}%`);
+          if (votos[id.persona.id] >= 2) {
+            quien = { r: id.persona, dist: id.dist };
+            caja = r.caja;
+          }
+        } else setMsg("Reconociendo…");
+        await espera(80);
       }
       if (!vivo) return;
-      if (!quien || !parpadeo) {
-        setMsg(quien ? "No se detectó el parpadeo. Intenta otra vez." : "No te reconocí. Intenta otra vez o avisa a tu supervisor.");
+      if (!quien) {
+        setMsg(!vioCara ? "No vi tu cara. Acércate, con luz de frente, e intenta otra vez." : `No te reconocí${mejorVisto != null ? ` (parecido ${parecido(mejorVisto)}%)` : ""}. Intenta otra vez o avisa a tu supervisor.`);
         setFase("no");
         return;
+      }
+      // 2) Prueba de vida (que no sea una foto): parpadear o voltear tantito la cabeza. Detector rapido.
+      let parpadeo = !vivoActivo;
+      if (vivoActivo) {
+        fin = Date.now() + 7000;
+        let ojosMax = 0;
+        let giro0: number | null = null;
+        setMsg(`Hola ${quien.r.nombre.split(" ")[0]}, parpadea`);
+        while (vivo && Date.now() < fin) {
+          const r = video.current ? await detectar(f, video.current, "rapido").catch(() => null) : null;
+          if (!vivo) return;
+          dibujar(lienzo.current, video.current, r, "#4ade80", true);
+          if (r) {
+            ojosMax = Math.max(ojosMax * 0.98, r.ojos);
+            if (giro0 == null) giro0 = r.giro;
+            const cerro = ojosMax > 0.2 && r.ojos < ojosMax * 0.72;
+            const giro = Math.abs(r.giro - giro0) > 0.14;
+            if (cerro || giro) {
+              parpadeo = true;
+              caja = r.caja;
+              break;
+            }
+            if (Date.now() > fin - 4000) setMsg("Parpadea o voltea tantito la cabeza");
+          }
+          await espera(10);
+        }
+        if (!vivo) return;
+        if (!parpadeo) {
+          setMsg("No detecté el parpadeo. Intenta otra vez.");
+          setFase("no");
+          return;
+        }
       }
       const yaHoy = datos.checadas.filter((c) => c.usuario === quien!.r.id && c.dia === diaClave());
       const tipo: Checada["tipo"] = yaHoy.length && yaHoy[0].tipo === "entrada" ? "salida" : "entrada";
@@ -386,6 +429,7 @@ function Kiosco({ datos, cambiar, salir }: { datos: Datos; cambiar: (fn: (d: Dat
       {fase === "camara" && (
         <div className="relative aspect-square w-[min(85vw,420px)] overflow-hidden rounded-full border-4 border-white/80 bg-black shadow-2xl">
           <video ref={video} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+          <canvas ref={lienzo} className="pointer-events-none absolute inset-0 h-full w-full" />
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-8 pt-10 text-center text-lg font-bold">{error ?? msg}</div>
         </div>
       )}
