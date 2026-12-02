@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { rutaCalleAction, ubicarDireccionAction, type RutaCalle } from "@/actions/demo-entregas";
 import { Mapa, type Marca, type Trazo } from "@/components/entregas/mapa";
 import { toast } from "@/components/feedback-global";
-import { InstalarApp } from "@/components/instalar-app";
 import { Button, Card, Input, StatCard } from "@/components/ui";
 import type { FacturaLeida } from "@/lib/factura-lector";
 import { leerFacturaPdf } from "@/lib/pdf-cliente";
@@ -270,12 +269,11 @@ export function EntregasDemo() {
       </Card>
       <div className="grid gap-2 md:grid-cols-3">
         {([["vendedor", "Vendedor", "Sube facturas y ve su estatus"], ["almacen", `Almacén (Víctor)${candidatas.length ? ` · ${candidatas.length}` : ""}`, "Arma rutas y asigna camión"], ["repartidor", "Repartidor", "Su lista, fotos y no entregadas"]] as const).map(([v, t, d]) => (
-          <div key={v} className={`flex items-center gap-2 rounded-xl border-2 bg-white p-2 ${vista === v ? "border-brand-600" : "border-slate-200"}`}>
+          <div key={v} className={`flex items-center rounded-xl border-2 bg-white p-1 ${vista === v ? "border-brand-600" : "border-slate-200"}`}>
             <button type="button" onClick={() => setVista(v)} className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left ${vista === v ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-slate-50"}`}>
               <span className="block text-sm font-bold">{t}</span>
               <span className={`block truncate text-[11px] ${vista === v ? "text-white/80" : "text-slate-500"}`}>{d}</span>
             </button>
-            <InstalarApp para={t.split(" ")[0]} className="shrink-0" />
           </div>
         ))}
       </div>
