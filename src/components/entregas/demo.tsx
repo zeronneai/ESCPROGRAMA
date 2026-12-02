@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { rutaCalleAction, ubicarDireccionAction, type RutaCalle } from "@/actions/demo-entregas";
 import { Mapa, type Marca, type Trazo } from "@/components/entregas/mapa";
 import { toast } from "@/components/feedback-global";
+import { InstalarApp } from "@/components/instalar-app";
 import { Button, Card, Input, StatCard } from "@/components/ui";
 import type { FacturaLeida } from "@/lib/factura-lector";
 import { leerFacturaPdf } from "@/lib/pdf-cliente";
@@ -46,7 +47,13 @@ interface Fac {
   motivo: string;
   noSalio: { ruta: number; motivo: string } | null;
   /** Salio a reparto pero no se pudo entregar (o hubo devolucion): pasa a la siguiente ruta. */
-  noEntregada: { ruta: number; motivo: string } | null;
+  noEntregada: { ruta: number; motivo: string; por: string; at: string } | null;
+  /** Comprobante del repartidor (foto con fecha y hora impresas). */
+  foto: string | null;
+  entregadaAt: string | null;
+  entregadaPor: string | null;
+  /** Todo lo que paso con la factura (queda el registro aunque luego se entregue). */
+  historial: { at: string; txt: string }[];
   /** Solo paqueteria: sin numero de guia almacen no la ve. */
   paqueteria: string;
   guia: string;
@@ -55,7 +62,39 @@ interface Fac {
   eta: string | null;
 }
 
-type Nueva = Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "noEntregada" | "camion" | "ruta" | "eta" | "paqueteria" | "guia"> & { paqueteria?: string; guia?: string };
+type Nueva = Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "noEntregada" | "camion" | "ruta" | "eta" | "paqueteria" | "guia" | "foto" | "entregadaAt" | "entregadaPor" | "historial"> & { paqueteria?: string; guia?: string };
+
+const REPARTIDORES = ["Juan Pérez", "Luis Gómez", "Ramón Ortiz"];
+const MOTIVOS_REP = ["Cliente cerrado", "No había quien recibiera", "Rechazó el material (devolución)", "Dirección incorrecta", "No pagó / pidió otra fecha"];
+const fechaHora = () => new Date().toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Achica la foto de la camara e imprime abajo la fecha, hora, folio y repartidor. */
+async function fotoConSello(file: File, texto: string): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, mal) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = mal;
+      i.src = url;
+    });
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const t = Math.max(16, Math.round(c.width / 34));
+    g.fillStyle = "rgba(0,0,0,0.6)";
+    g.fillRect(0, c.height - t * 2.2, c.width, t * 2.2);
+    g.fillStyle = "#fff";
+    g.font = `bold ${t}px system-ui, sans-serif`;
+    g.fillText(texto, t * 0.6, c.height - t * 0.75, c.width - t * 1.2);
+    return c.toDataURL("image/jpeg", 0.78);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const hoyISO = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10);
 const ahora = () => new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
@@ -81,7 +120,10 @@ const EJEMPLOS: Nueva[] = [
 
 /** Demo de Entrega de material: todo vive en esta pantalla, nada se guarda en la base. */
 export function EntregasDemo() {
-  const [vista, setVista] = useState<"vendedor" | "almacen">("vendedor");
+  const [vista, setVista] = useState<"vendedor" | "almacen" | "repartidor">("vendedor");
+  // Responsable de cada camion (lo asigna almacen antes de que salga).
+  const [responsable, setResponsable] = useState<Record<1 | 2, string>>({ 1: REPARTIDORES[0], 2: REPARTIDORES[1] });
+  const [verFoto, setVerFoto] = useState<string | null>(null);
   const [facs, setFacs] = useState<Fac[]>([]);
   const sig = useRef(1);
   const [pestana, setPestana] = useState<Tipo>("pronto");
@@ -108,7 +150,7 @@ export function EntregasDemo() {
   const cambiar = (id: string, c: Partial<Fac>) => setFacs((fs) => fs.map((f) => (f.id === id ? { ...f, ...c } : f)));
   const agregar = (f: Nueva) => {
     const n = sig.current++;
-    setFacs((fs) => [...fs, { ...f, id: `f${n}`, orden: n, hora: ahora(), estado: "espera", va: !hoyNoRecibe(f.restr), motivo: hoyNoRecibe(f.restr) ? "El cliente no recibe hoy" : "", noSalio: null, noEntregada: null, paqueteria: f.paqueteria ?? "", guia: f.guia ?? "", camion: null, ruta: null, eta: null }]);
+    setFacs((fs) => [...fs, { ...f, id: `f${n}`, orden: n, hora: ahora(), estado: "espera", va: !hoyNoRecibe(f.restr), motivo: hoyNoRecibe(f.restr) ? "El cliente no recibe hoy" : "", noSalio: null, noEntregada: null, paqueteria: f.paqueteria ?? "", guia: f.guia ?? "", foto: null, entregadaAt: null, entregadaPor: null, historial: [{ at: fechaHora(), txt: "Subida por el vendedor" }], camion: null, ruta: null, eta: null }]);
   };
   const ejemplos = () => {
     const ya = new Set(facs.map((f) => f.folio));
@@ -173,7 +215,7 @@ export function EntregasDemo() {
     if (!r || !r.orden.length) return;
     if (sinMotivo.length) return toast(`Pon por qué no sale: ${sinMotivo.map((f) => f.folio).join(", ")}`, "error");
     const eta = new Map(r.ruta.paradas.map((p) => [p.id, aHora(p.llega)]));
-    setFacs((fs) => fs.map((f) => (eta.has(f.id) ? { ...f, estado: "reparto", camion, ruta: rutaNum, eta: eta.get(f.id)!, noSalio: null, noEntregada: null } : f.tipo === "pronto" && f.estado === "espera" && !f.va ? { ...f, noSalio: { ruta: rutaNum, motivo: f.motivo } } : f)));
+    setFacs((fs) => fs.map((f) => (eta.has(f.id) ? { ...f, estado: "reparto", camion, ruta: rutaNum, eta: eta.get(f.id)!, noSalio: null, noEntregada: null, historial: [...f.historial, { at: fechaHora(), txt: `Salió a reparto · ruta ${rutaNum} · camión ${camion} (${responsable[camion as 1 | 2]})` }] } : f.tipo === "pronto" && f.estado === "espera" && !f.va ? { ...f, noSalio: { ruta: rutaNum, motivo: f.motivo }, historial: [...f.historial, { at: fechaHora(), txt: `No salió en la ruta ${rutaNum}: ${f.motivo}` }] } : f)));
     setSalieron((s) => [...s, camion]);
     toast(`Camión ${camion} en reparto: a los vendedores ya les sale “En reparto” en ${r.orden.length} factura(s).`, "success");
   };
@@ -204,10 +246,17 @@ export function EntregasDemo() {
   // Paqueteria: almacen solo ve las que ya tienen numero de guia.
   const visible = (f: Fac) => f.tipo !== "paqueteria" || f.guia.trim().length > 0;
   const cuenta = (t: Tipo) => facs.filter((f) => f.tipo === t && f.estado !== "entregada" && visible(f)).length;
-  const noSePudo = (f: Fac, motivo: string) => {
-    cambiar(f.id, { estado: "espera", va: true, motivo: "", noEntregada: { ruta: f.ruta ?? rutaNum, motivo }, camion: null, eta: null });
+  /** No se entrego (lo marca el repartidor en el lugar o almacen si al repartidor se le paso): queda el registro y pasa a la siguiente ruta. */
+  const noSePudo = (f: Fac, motivo: string, por: string) => {
+    const at = fechaHora();
+    cambiar(f.id, { estado: "espera", va: true, motivo: "", noEntregada: { ruta: f.ruta ?? rutaNum, motivo, por, at }, camion: null, eta: null, historial: [...f.historial, { at, txt: `No entregada (marcó ${por}): ${motivo}` }] });
     setFallo(null);
-    toast(`${f.folio} regresa a la lista: sale en la siguiente ruta y el vendedor ya ve el motivo.`, "info");
+    toast(`${f.folio}: no entregada. Regresa a la lista de almacén para la siguiente ruta y el vendedor ya ve el motivo.`, "info");
+  };
+  const entregar = (f: Fac, por: string, foto: string | null) => {
+    const at = fechaHora();
+    cambiar(f.id, { estado: "entregada", foto, entregadaAt: at, entregadaPor: por, noEntregada: null, historial: [...f.historial, { at, txt: `Entregada (${por})${foto ? " con foto" : ""}` }] });
+    setFallo(null);
   };
 
   return (
@@ -219,16 +268,32 @@ export function EntregasDemo() {
           {facs.length > 0 && <Button type="button" variant="secondary" className="text-xs" onClick={() => { setFacs([]); setRutaNum(1); setSalieron([]); setFijo({}); }}>Reiniciar</Button>}
         </span>
       </Card>
-      <div className="flex rounded-xl border border-slate-200 bg-white p-1 text-sm font-semibold">
-        {([["vendedor", "Como vendedor"], ["almacen", `Como almacén (Víctor)${candidatas.length ? ` · ${candidatas.length}` : ""}`]] as const).map(([v, t]) => (
-          <button key={v} type="button" onClick={() => setVista(v)} className={`flex-1 rounded-lg px-3 py-2 ${vista === v ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>{t}</button>
+      <div className="grid gap-2 md:grid-cols-3">
+        {([["vendedor", "Vendedor", "Sube facturas y ve su estatus"], ["almacen", `Almacén (Víctor)${candidatas.length ? ` · ${candidatas.length}` : ""}`, "Arma rutas y asigna camión"], ["repartidor", "Repartidor", "Su lista, fotos y no entregadas"]] as const).map(([v, t, d]) => (
+          <div key={v} className={`flex items-center gap-2 rounded-xl border-2 bg-white p-2 ${vista === v ? "border-brand-600" : "border-slate-200"}`}>
+            <button type="button" onClick={() => setVista(v)} className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left ${vista === v ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-slate-50"}`}>
+              <span className="block text-sm font-bold">{t}</span>
+              <span className={`block truncate text-[11px] ${vista === v ? "text-white/80" : "text-slate-500"}`}>{d}</span>
+            </button>
+            <InstalarApp para={t.split(" ")[0]} className="shrink-0" />
+          </div>
         ))}
       </div>
+      {verFoto && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/80 p-4" onClick={() => setVerFoto(null)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={verFoto} alt="Foto de la entrega" className="max-h-full max-w-full rounded-xl shadow-2xl" />
+        </div>
+      )}
+
+      {vista === "repartidor" && (
+        <Repartidor facs={facs} responsable={responsable} paradaDe={paradaDe} entregar={entregar} noSePudo={noSePudo} verFoto={setVerFoto} />
+      )}
 
       {vista === "vendedor" && (
         <div className="grid gap-4 xl:grid-cols-2">
           <Subir onSubir={agregar} folios={facs.map((f) => f.folio)} />
-          <MisFacturas facs={facs} cambiar={cambiar} />
+          <MisFacturas facs={facs} cambiar={cambiar} verFoto={setVerFoto} />
         </div>
       )}
 
@@ -254,6 +319,14 @@ export function EntregasDemo() {
                     {([1, 2] as const).map((n) => <button key={n} type="button" disabled={salieron.length > 0} onClick={() => setCamiones(n)} className={`rounded-md px-3 py-1 text-xs font-bold disabled:opacity-60 ${camiones === n ? "bg-slate-800 text-white" : "text-slate-600"}`}>{n === 1 ? "1 camión" : "2 camiones"}</button>)}
                   </span>
                 </label>
+                {([1, 2] as const).filter((k) => k <= camiones).map((k) => (
+                  <label key={k} className="flex items-center gap-1.5 text-xs">
+                    <span className="h-3 w-3 rounded-full" style={{ background: COLOR[k] }} />Responsable camión {k}
+                    <select value={responsable[k]} disabled={salieron.includes(k)} onChange={(e) => setResponsable({ ...responsable, [k]: e.target.value })} className="rounded-md border border-slate-300 px-1.5 py-1 text-xs">
+                      {REPARTIDORES.map((r) => <option key={r}>{r}</option>)}
+                    </select>
+                  </label>
+                ))}
                 <label className="flex items-center gap-2">Sale a las <input type="time" value={salida} onChange={(e) => setSalida(e.target.value)} className="rounded-md border border-slate-300 px-2 py-1" /></label>
                 <span className="text-xs text-slate-500">Sale de {BASE_DIR}. <button type="button" className="underline" onClick={() => setPick({ que: "base" })}>Mover punto de salida</button></span>
                 {vueltaTerminada && <Button type="button" className="ml-auto text-xs" onClick={siguienteRuta}>Armar la ruta {rutaNum + 1}{candidatas.length ? ` (${candidatas.length} en espera)` : ""}</Button>}
@@ -282,7 +355,8 @@ export function EntregasDemo() {
                             <p className="truncate text-xs text-slate-600">{f.cliente}</p>
                             <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora}</p>
                             {aviso && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {aviso}{hoyNoRecibe(f.restr) ? " · HOY NO RECIBE" : ""}</p>}
-                            {f.estado === "espera" && f.noEntregada && <p className="mt-1 rounded bg-red-50 px-1.5 py-1 text-[11px] font-semibold text-red-800">Regresó de la ruta {f.noEntregada.ruta}: {f.noEntregada.motivo}</p>}
+                            {f.estado === "espera" && f.noEntregada && <p className="mt-1 rounded bg-red-50 px-1.5 py-1 text-[11px] font-semibold text-red-800">No entregada en la ruta {f.noEntregada.ruta} ({f.noEntregada.por}, {f.noEntregada.at}): {f.noEntregada.motivo}</p>}
+                            {f.estado === "entregada" && <p className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-green-800">✓ Entregada {f.entregadaAt} por {f.entregadaPor}{f.foto && <button type="button" onClick={() => setVerFoto(f.foto)} className="overflow-hidden rounded border border-green-300"><img src={f.foto} alt="Foto de la entrega" className="h-10 w-14 object-cover" /></button>}</p>}
                             {f.lat == null && <p className="mt-1 text-xs font-semibold text-red-700">No encontré la dirección en el mapa. <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Ubicarla a mano</button></p>}
                             {f.lat != null && !f.exacta && !listo && <p className="mt-1 text-[11px] text-amber-700">Ubicación aproximada (por colonia). <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Corregir en el mapa</button></p>}
                           </div>
@@ -311,18 +385,18 @@ export function EntregasDemo() {
                         {f.estado === "reparto" && (
                           <div className="space-y-2">
                             <div className="flex gap-2">
-                              <button type="button" onClick={() => { cambiar(f.id, { estado: "entregada" }); setFallo(null); }} className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-green-700">✓ Entregada</button>
+                              <button type="button" onClick={() => entregar(f, "almacén", null)} className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-green-700">✓ Entregada</button>
                               <button type="button" onClick={() => setFallo({ id: f.id, motivo: "" })} className="flex-1 rounded-lg border border-red-500 bg-white px-3 py-2 text-xs font-bold text-red-700 shadow-sm hover:bg-red-50">✗ No se pudo entregar</button>
                             </div>
                             {fallo?.id === f.id && (
                               <div className="space-y-1.5 rounded-md border border-red-200 bg-white p-2">
-                                <p className="text-xs font-semibold text-slate-700">¿Por qué no se entregó? <span className="font-normal text-slate-500">(se le avisa al vendedor y pasa a la siguiente ruta)</span></p>
+                                <p className="text-xs font-semibold text-slate-700">¿Por qué no se entregó? <span className="font-normal text-slate-500">(por si al repartidor se le pasó marcarlo; se le avisa al vendedor y pasa a la siguiente ruta)</span></p>
                                 <div className="flex flex-wrap gap-1.5">
                                   {MOTIVOS_NO.map((m) => <button key={m} type="button" onClick={() => setFallo({ id: f.id, motivo: m })} className={`rounded-full border px-2.5 py-1 text-xs ${fallo.motivo === m ? "border-red-600 bg-red-600 text-white" : "border-slate-300 text-slate-700"}`}>{m}</button>)}
                                 </div>
                                 <Input value={fallo.motivo} maxLength={200} onChange={(e) => setFallo({ id: f.id, motivo: e.target.value })} placeholder="Otro motivo" />
                                 <div className="flex gap-2">
-                                  <Button type="button" variant="danger" className="text-xs" disabled={!fallo.motivo.trim()} onClick={() => noSePudo(f, fallo.motivo.trim())}>Pasar a la siguiente ruta</Button>
+                                  <Button type="button" variant="danger" className="text-xs" disabled={!fallo.motivo.trim()} onClick={() => noSePudo(f, fallo.motivo.trim(), "almacén")}>Pasar a la siguiente ruta</Button>
                                   <Button type="button" variant="secondary" className="text-xs" onClick={() => setFallo(null)}>Cancelar</Button>
                                 </div>
                               </div>
@@ -346,7 +420,7 @@ export function EntregasDemo() {
                     {rutas.map((r) => (
                       <Card key={r.camion} className="space-y-2 p-3" style={{ borderColor: COLOR[r.camion as 1 | 2] }}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-bold" style={{ color: COLOR[r.camion as 1 | 2] }}>Camión {r.camion} · ruta sugerida {r.orden.length > 0 && <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.google ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"}`}>{r.google ? "Google Maps · con tráfico" : "tiempos estimados"}</span>}</p>
+                          <p className="text-sm font-bold" style={{ color: COLOR[r.camion as 1 | 2] }}>Camión {r.camion} ({responsable[r.camion as 1 | 2]}) · ruta sugerida {r.orden.length > 0 && <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.google ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"}`}>{r.google ? "Google Maps · con tráfico" : "tiempos estimados"}</span>}</p>
                           {r.orden.length > 0 && <span className="text-xs text-slate-500">{r.orden.length} parada(s) · {r.ruta.km.toFixed(1)} km · regresa {aHora(r.ruta.regreso)}</span>}
                         </div>
                         {r.orden.length === 0 ? <p className="text-xs text-slate-500">Sin paradas.</p> : (
@@ -411,11 +485,11 @@ function ListaSimple({ tipo, facs, cambiar }: { tipo: Tipo; facs: Fac[]; cambiar
   );
 }
 
-function MisFacturas({ facs, cambiar }: { facs: Fac[]; cambiar: (id: string, c: Partial<Fac>) => void }) {
+function MisFacturas({ facs, cambiar, verFoto }: { facs: Fac[]; cambiar: (id: string, c: Partial<Fac>) => void; verFoto: (u: string) => void }) {
   const [guias, setGuias] = useState<Record<string, { paq: string; guia: string }>>({});
   const faltanGuia = facs.filter((f) => f.tipo === "paqueteria" && !f.guia.trim() && f.estado !== "entregada").length;
   const estatus = (f: Fac): { txt: string; cls: string } => {
-    if (f.estado === "entregada") return { txt: f.tipo === "paqueteria" ? "✓ Entregada a la paquetería" : "✓ Entregada", cls: "bg-slate-700 text-white" };
+    if (f.estado === "entregada") return { txt: f.tipo === "paqueteria" ? "✓ Entregada a la paquetería" : `✓ Entregada${f.entregadaAt ? ` · ${f.entregadaAt}` : ""}`, cls: "bg-slate-700 text-white" };
     if (f.estado === "reparto") return { txt: `🚚 En reparto · camión ${f.camion} · llega aprox. ${f.eta}`, cls: "bg-green-600 text-white" };
     if (f.tipo === "paqueteria") return f.guia.trim() ? { txt: "En almacén, por entregar a la paquetería", cls: "bg-violet-100 text-violet-800" } : { txt: "⚠ Falta subir la guía", cls: "bg-red-600 text-white" };
     if (f.tipo === "despues") return { txt: `Programada para el ${f.fecha}`, cls: "bg-sky-100 text-sky-800" };
@@ -452,13 +526,157 @@ function MisFacturas({ facs, cambiar }: { facs: Fac[]; cambiar: (id: string, c: 
                   <Button type="button" className="text-xs" disabled={g.guia.trim().length < 4} onClick={() => { cambiar(f.id, { guia: g.guia.trim(), paqueteria: g.paq.trim() }); toast(`Guía de ${f.folio} guardada: a almacén ya le aparece.`, "success"); }}>Subir guía</Button>
                 </div>
               )}
-              {f.estado === "espera" && f.noEntregada && <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs text-red-900"><b>No se pudo entregar en la ruta {f.noEntregada.ruta}:</b> {f.noEntregada.motivo}. Pasa a la siguiente ruta.</p>}
+              {f.estado === "espera" && f.noEntregada && <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs text-red-900"><b>No se pudo entregar en la ruta {f.noEntregada.ruta}</b> ({f.noEntregada.at}, marcó {f.noEntregada.por}): {f.noEntregada.motivo}. Pasa a la siguiente ruta.</p>}
+              {f.estado === "entregada" && f.foto && (
+                <button type="button" onClick={() => verFoto(f.foto!)} className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 p-1 pr-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={f.foto} alt="" className="h-10 w-14 rounded object-cover" />
+                  Ver foto de la entrega ({f.entregadaPor})
+                </button>
+              )}
+              {f.historial.length > 1 && (
+                <details className="text-[11px] text-slate-500">
+                  <summary className="cursor-pointer">Registro ({f.historial.length})</summary>
+                  <ul className="mt-1 space-y-0.5 border-l-2 border-slate-200 pl-2">{f.historial.map((h, i) => <li key={i}><b>{h.at}</b> · {h.txt}</li>)}</ul>
+                </details>
+              )}
               {f.estado === "espera" && f.noSalio && <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900"><b>No salió en la ruta {f.noSalio.ruta}:</b> {f.noSalio.motivo}. Saldrá en la siguiente ruta.</p>}
             </div>
           );
         })}
       </div>
     </Card>
+  );
+}
+
+type Pd = Map<string, { camion: number; n: number; llega: number; tarde: boolean; espera: number }>;
+
+/** Vista del repartidor (pensada para el celular): solo las facturas de su camion, en orden de ruta. */
+function Repartidor({ facs, responsable, paradaDe, entregar, noSePudo, verFoto }: {
+  facs: Fac[];
+  responsable: Record<1 | 2, string>;
+  paradaDe: Pd;
+  entregar: (f: Fac, por: string, foto: string | null) => void;
+  noSePudo: (f: Fac, motivo: string, por: string) => void;
+  verFoto: (u: string) => void;
+}) {
+  const [yo, setYo] = useState(REPARTIDORES[0]);
+  const [no, setNo] = useState<{ id: string; motivo: string } | null>(null);
+  const [subiendo, setSubiendo] = useState<string | null>(null);
+  const camara = useRef<HTMLInputElement>(null);
+  const paraFoto = useRef<Fac | null>(null);
+  const misCam = ([1, 2] as const).filter((k) => responsable[k] === yo);
+  const enRuta = facs.filter((f) => f.estado === "reparto" && misCam.includes(f.camion as 1 | 2)).sort((a, b) => (a.eta ?? "").localeCompare(b.eta ?? ""));
+  const porSalir = facs.filter((f) => f.estado === "espera" && f.va && misCam.includes((paradaDe.get(f.id)?.camion ?? 0) as 1 | 2)).sort((a, b) => (paradaDe.get(a.id)?.n ?? 0) - (paradaDe.get(b.id)?.n ?? 0));
+  const hechas = facs.filter((f) => (f.entregadaPor === yo) || (f.noEntregada?.por === yo));
+
+  const tomarFoto = (f: Fac) => {
+    paraFoto.current = f;
+    if (camara.current) {
+      camara.current.value = "";
+      camara.current.click();
+    }
+  };
+  const conFoto = async (file: File | undefined) => {
+    const f = paraFoto.current;
+    if (!file || !f) return;
+    setSubiendo(f.id);
+    try {
+      const foto = await fotoConSello(file, `${fechaHora()} · ${f.folio} · ${yo}`);
+      entregar(f, yo, foto);
+      toast(`${f.folio} entregada con foto. Ya lo ven almacén y el vendedor.`, "success");
+    } catch {
+      toast("No se pudo leer la foto. Intenta otra vez.", "error");
+    }
+    setSubiendo(null);
+  };
+  const mapsUrl = (f: Fac) => (f.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lng}&travelmode=driving` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${f.direccion}, Chihuahua`)}`);
+
+  return (
+    <div className="mx-auto max-w-md space-y-3">
+      <input ref={camara} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => conFoto(e.target.files?.[0])} />
+      <Card className="space-y-2 p-3">
+        <label className="flex items-center justify-between gap-2 text-sm font-semibold text-slate-800">
+          ¿Quién eres?
+          <select value={yo} onChange={(e) => setYo(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+            {REPARTIDORES.map((r) => <option key={r}>{r}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-slate-500">{misCam.length ? `Responsable del camión ${misCam.join(" y ")}.` : "Hoy no tienes camión asignado. Almacén lo asigna en la ruta."} En la app de verdad entra con su usuario y ve solo lo suyo.</p>
+      </Card>
+
+      {misCam.length > 0 && enRuta.length === 0 && porSalir.length === 0 && <Card className="p-4 text-center text-sm text-slate-500">No tienes entregas pendientes. Cuando almacén marque que salió tu camión, aquí te salen.</Card>}
+
+      {enRuta.length > 0 && <p className="text-xs font-bold uppercase tracking-wide text-green-700">🚚 En reparto · {enRuta.length} parada(s)</p>}
+      {enRuta.map((f, i) => {
+        const aviso = avisoDe(f.restr);
+        return (
+          <Card key={f.id} className="space-y-3 border-2 border-green-200 p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green-600 text-base font-black text-white">{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-bold text-slate-900">{f.cliente}</p>
+                <p className="text-xs text-slate-500">{f.folio} · llega aprox. {f.eta}</p>
+                <p className="mt-1 text-sm text-slate-700">{f.direccion}</p>
+              </div>
+            </div>
+            {aviso && <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">⏰ {aviso}</p>}
+            {f.noEntregada && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">Ya se intentó antes: {f.noEntregada.motivo}</p>}
+            <details className="text-sm text-slate-700">
+              <summary className="cursor-pointer font-semibold">{f.lineas.length} artículo(s)</summary>
+              <ul className="mt-1 space-y-0.5 text-xs">{f.lineas.map((l, k) => <li key={k}><b>{l.cantidad} {l.unidad}</b> · {l.descripcion}</li>)}</ul>
+            </details>
+            <a href={mapsUrl(f)} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-brand-600 bg-white py-3 text-sm font-bold text-brand-700">🧭 Cómo llegar (Google Maps)</a>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled={subiendo === f.id} onClick={() => tomarFoto(f)} className="rounded-xl bg-green-600 py-4 text-base font-black text-white shadow active:scale-[0.98] disabled:opacity-60">{subiendo === f.id ? "Guardando…" : "📷 Entregada"}</button>
+              <button type="button" onClick={() => setNo({ id: f.id, motivo: "" })} className="rounded-xl border-2 border-red-500 bg-white py-4 text-base font-black text-red-700 active:scale-[0.98]">✗ No entregada</button>
+            </div>
+            {no?.id === f.id && (
+              <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
+                <p className="text-sm font-semibold text-red-900">¿Por qué no se entregó?</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {MOTIVOS_REP.map((m) => <button key={m} type="button" onClick={() => setNo({ id: f.id, motivo: m })} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${no.motivo === m ? "border-red-600 bg-red-600 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{m}</button>)}
+                </div>
+                <Input value={no.motivo} maxLength={200} onChange={(e) => setNo({ id: f.id, motivo: e.target.value })} placeholder="Otro motivo" />
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" variant="danger" disabled={!no.motivo.trim()} onClick={() => { noSePudo(f, no.motivo.trim(), yo); setNo(null); }}>Guardar</Button>
+                  <Button type="button" variant="secondary" onClick={() => setNo(null)}>Cancelar</Button>
+                </div>
+              </div>
+            )}
+          </Card>
+        );
+      })}
+
+      {porSalir.length > 0 && (
+        <Card className="space-y-2 p-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Tu ruta armada · todavía no sale ({porSalir.length})</p>
+          {porSalir.map((f) => {
+            const p = paradaDe.get(f.id)!;
+            return <p key={f.id} className="text-sm"><b>{p.n}.</b> {aHora(p.llega)} · {f.cliente} {avisoDe(f.restr) && <span className="text-xs text-amber-700">· ⏰ {avisoDe(f.restr)}</span>}</p>;
+          })}
+          <p className="text-[11px] text-slate-500">Almacén puede cambiarla antes de salir.</p>
+        </Card>
+      )}
+
+      {hechas.length > 0 && (
+        <Card className="space-y-2 p-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Lo que marcaste hoy</p>
+          {hechas.map((f) => (
+            <div key={f.id} className="flex items-center gap-2 text-sm">
+              {f.entregadaPor === yo ? <span className="font-bold text-green-700">✓</span> : <span className="font-bold text-red-700">✗</span>}
+              <span className="min-w-0 flex-1 truncate">{f.cliente} <span className="text-xs text-slate-500">· {f.entregadaPor === yo ? f.entregadaAt : `${f.noEntregada?.at} · ${f.noEntregada?.motivo}`}</span></span>
+              {f.foto && f.entregadaPor === yo && (
+                <button type="button" onClick={() => verFoto(f.foto!)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={f.foto} alt="Foto de la entrega" className="h-9 w-12 rounded object-cover" />
+                </button>
+              )}
+            </div>
+          ))}
+        </Card>
+      )}
+    </div>
   );
 }
 
