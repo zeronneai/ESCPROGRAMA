@@ -9,13 +9,15 @@ import type { FacturaLeida } from "@/lib/factura-lector";
 import { leerFacturaPdf } from "@/lib/pdf-cliente";
 import { aHora, aMin, armarRutas, MIN_DESCARGA, recorrerTramos, type Parada } from "@/lib/rutas";
 
-type Tipo = "pronto" | "despues" | "cliente" | "vendedor";
+type Tipo = "pronto" | "despues" | "cliente" | "vendedor" | "paqueteria";
 const TIPOS: { id: Tipo; titulo: string; texto: string; icono: string }[] = [
   { id: "pronto", titulo: "Lo más pronto posible", texto: "Sale en la siguiente ruta", icono: "🚚" },
   { id: "despues", titulo: "Después", texto: "Se entrega en la fecha que elijas", icono: "📅" },
   { id: "cliente", titulo: "Viene el cliente por él", texto: "Se entrega en mostrador", icono: "🧍" },
   { id: "vendedor", titulo: "Yo mismo entrego", texto: "El vendedor se lo lleva", icono: "🤝" },
+  { id: "paqueteria", titulo: "Paquetería", texto: "Se manda con número de guía", icono: "📦" },
 ];
+const MOTIVOS_NO = ["Cliente cerrado", "No había quien recibiera", "Devolución: rechazó el material", "No alcanzó el tiempo"];
 const DIAS = ["D", "L", "M", "X", "J", "V", "S"];
 const COLOR = { 1: "#2563eb", 2: "#db2777", espera: "#64748b", reparto: "#16a34a" } as const;
 const MOTIVOS = ["No cabe en el camión", "Falta surtir material", "El cliente no recibe a esta hora", "Queda muy lejos de esta ruta"];
@@ -43,10 +45,17 @@ interface Fac {
   va: boolean;
   motivo: string;
   noSalio: { ruta: number; motivo: string } | null;
+  /** Salio a reparto pero no se pudo entregar (o hubo devolucion): pasa a la siguiente ruta. */
+  noEntregada: { ruta: number; motivo: string } | null;
+  /** Solo paqueteria: sin numero de guia almacen no la ve. */
+  paqueteria: string;
+  guia: string;
   camion: number | null;
   ruta: number | null;
   eta: string | null;
 }
+
+type Nueva = Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "noEntregada" | "camion" | "ruta" | "eta" | "paqueteria" | "guia"> & { paqueteria?: string; guia?: string };
 
 const hoyISO = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10);
 const ahora = () => new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
@@ -58,7 +67,7 @@ const avisoDe = (r: Restr | null): string | null => {
 };
 const hoyNoRecibe = (r: Restr | null) => !!r && r.dias.length > 0 && !r.dias.includes(new Date().getDay());
 
-const EJEMPLOS: Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "camion" | "ruta" | "eta">[] = [
+const EJEMPLOS: Nueva[] = [
   { folio: "ESC-D101", cliente: "FERRETERIA LOS SAUCES", direccion: "AV. TECNOLOGICO 4500, COL. GRANJAS", lat: 28.6672, lng: -106.079, exacta: true, tipo: "pronto", fecha: "", restr: { desde: "", hasta: "13:00", dias: [], nota: "" }, lineas: [{ clave: "ESC-GNA-9", descripcion: "Guante de nitrilo azul T9", cantidad: 40, unidad: "CJ" }, { clave: "ESC-TMA-4040", descripcion: "Microfibra amarilla 40x40", cantidad: 200, unidad: "PZ" }] },
   { folio: "ESC-D102", cliente: "HEGA PINTURAS Y EQUIPOS", direccion: "CALLE ALDAMA 1205, COL. CENTRO", lat: 28.636, lng: -106.076, exacta: true, tipo: "pronto", fecha: "", restr: null, lineas: [{ clave: "ESC-BPMM-90", descripcion: "Bata desechable M", cantidad: 12, unidad: "PQ" }] },
   { folio: "ESC-D103", cliente: "ENSAMBLES DEL NORTE", direccion: "AV. DE LAS INDUSTRIAS 6500, COMPLEJO INDUSTRIAL CHIHUAHUA", lat: 28.712, lng: -106.113, exacta: true, tipo: "pronto", fecha: "", restr: { desde: "08:00", hasta: "15:00", dias: [1, 2, 3, 4, 5], nota: "Entrar por caseta 2" }, lineas: [{ clave: "ESC-MPM-90", descripcion: "Manga de polietileno", cantidad: 60, unidad: "CJ" }, { clave: "ESC-CB-21", descripcion: "Cofia blanca 21\"", cantidad: 30, unidad: "CJ" }, { clave: "ESC-TP-01", descripcion: "Tapete adhesivo", cantidad: 8, unidad: "CJ" }] },
@@ -66,6 +75,7 @@ const EJEMPLOS: Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" |
   { folio: "ESC-D105", cliente: "MATERIALES AGUIRRE", direccion: "AV. NUEVA ESPAÑA 3200, COL. VILLA JUAREZ", lat: 28.605, lng: -106.035, exacta: true, tipo: "pronto", fecha: "", restr: null, lineas: [{ clave: "ESC-GC-10", descripcion: "Guante de carnaza", cantidad: 120, unidad: "PAR" }, { clave: "ESC-CI-01", descripcion: "Cinta de empaque", cantidad: 72, unidad: "PZ" }] },
   { folio: "ESC-D106", cliente: "HOME HAMMER FERRETERIA", direccion: "AV. MIRADOR 4100, COL. MIRADOR", lat: 28.642, lng: -106.105, exacta: true, tipo: "pronto", fecha: "", restr: { desde: "", hasta: "12:00", dias: [], nota: "" }, lineas: [{ clave: "ESC-GNN-8", descripcion: "Guante de nitrilo negro T8", cantidad: 25, unidad: "CJ" }] },
   { folio: "ESC-D107", cliente: "NATURAL Y VIDA SAN FELIPE", direccion: "AV. SAN FELIPE 510, COL. SAN FELIPE", lat: 28.6455, lng: -106.0905, exacta: true, tipo: "cliente", fecha: "", restr: null, lineas: [{ clave: "ESC-CB-21", descripcion: "Cofia blanca 21\"", cantidad: 4, unidad: "CJ" }] },
+  { folio: "ESC-D109", cliente: "PINTURAS M & R (CUAUHTEMOC)", direccion: "CALLE ALLENDE 320, CD. CUAUHTEMOC", lat: null, lng: null, exacta: false, tipo: "paqueteria", fecha: "", restr: null, paqueteria: "", guia: "", lineas: [{ clave: "ESC-GNA-9", descripcion: "Guante de nitrilo azul T9", cantidad: 10, unidad: "CJ" }] },
   { folio: "ESC-D108", cliente: "DECK STORE", direccion: "AV. FRANCISCO VILLA 5700, COL. PANAMERICANA", lat: 28.6535, lng: -106.115, exacta: true, tipo: "despues", fecha: "", restr: null, lineas: [{ clave: "ESC-TP-01", descripcion: "Tapete adhesivo", cantidad: 20, unidad: "CJ" }] },
 ];
 
@@ -83,6 +93,7 @@ export function EntregasDemo() {
   const [base, setBase] = useState(BASE0);
   const [pick, setPick] = useState<{ que: "base" } | { que: "fac"; id: string } | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
+  const [fallo, setFallo] = useState<{ id: string; motivo: string } | null>(null);
   // Rutas por calle de Google Maps ya consultadas (null = sin clave o fallo: se usan los tiempos estimados).
   const [calle, setCalle] = useState<Record<string, RutaCalle>>({});
   const pedidas = useRef(new Set<string>());
@@ -95,9 +106,9 @@ export function EntregasDemo() {
   }, []);
 
   const cambiar = (id: string, c: Partial<Fac>) => setFacs((fs) => fs.map((f) => (f.id === id ? { ...f, ...c } : f)));
-  const agregar = (f: Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "camion" | "ruta" | "eta">) => {
+  const agregar = (f: Nueva) => {
     const n = sig.current++;
-    setFacs((fs) => [...fs, { ...f, id: `f${n}`, orden: n, hora: ahora(), estado: "espera", va: !hoyNoRecibe(f.restr), motivo: hoyNoRecibe(f.restr) ? "El cliente no recibe hoy" : "", noSalio: null, camion: null, ruta: null, eta: null }]);
+    setFacs((fs) => [...fs, { ...f, id: `f${n}`, orden: n, hora: ahora(), estado: "espera", va: !hoyNoRecibe(f.restr), motivo: hoyNoRecibe(f.restr) ? "El cliente no recibe hoy" : "", noSalio: null, noEntregada: null, paqueteria: f.paqueteria ?? "", guia: f.guia ?? "", camion: null, ruta: null, eta: null }]);
   };
   const ejemplos = () => {
     const ya = new Set(facs.map((f) => f.folio));
@@ -162,7 +173,7 @@ export function EntregasDemo() {
     if (!r || !r.orden.length) return;
     if (sinMotivo.length) return toast(`Pon por qué no sale: ${sinMotivo.map((f) => f.folio).join(", ")}`, "error");
     const eta = new Map(r.ruta.paradas.map((p) => [p.id, aHora(p.llega)]));
-    setFacs((fs) => fs.map((f) => (eta.has(f.id) ? { ...f, estado: "reparto", camion, ruta: rutaNum, eta: eta.get(f.id)!, noSalio: null } : f.tipo === "pronto" && f.estado === "espera" && !f.va ? { ...f, noSalio: { ruta: rutaNum, motivo: f.motivo } } : f)));
+    setFacs((fs) => fs.map((f) => (eta.has(f.id) ? { ...f, estado: "reparto", camion, ruta: rutaNum, eta: eta.get(f.id)!, noSalio: null, noEntregada: null } : f.tipo === "pronto" && f.estado === "espera" && !f.va ? { ...f, noSalio: { ruta: rutaNum, motivo: f.motivo } } : f)));
     setSalieron((s) => [...s, camion]);
     toast(`Camión ${camion} en reparto: a los vendedores ya les sale “En reparto” en ${r.orden.length} factura(s).`, "success");
   };
@@ -190,7 +201,14 @@ export function EntregasDemo() {
   ];
   const trazos: Trazo[] = rutas.filter((r) => r.orden.length).map((r) => ({ color: COLOR[r.camion as 1 | 2], puntos: r.linea ?? [base, ...r.orden.map((p) => ({ lat: p.lat, lng: p.lng })), base] }));
 
-  const cuenta = (t: Tipo) => facs.filter((f) => f.tipo === t && f.estado !== "entregada").length;
+  // Paqueteria: almacen solo ve las que ya tienen numero de guia.
+  const visible = (f: Fac) => f.tipo !== "paqueteria" || f.guia.trim().length > 0;
+  const cuenta = (t: Tipo) => facs.filter((f) => f.tipo === t && f.estado !== "entregada" && visible(f)).length;
+  const noSePudo = (f: Fac, motivo: string) => {
+    cambiar(f.id, { estado: "espera", va: true, motivo: "", noEntregada: { ruta: f.ruta ?? rutaNum, motivo }, camion: null, eta: null });
+    setFallo(null);
+    toast(`${f.folio} regresa a la lista: sale en la siguiente ruta y el vendedor ya ve el motivo.`, "info");
+  };
 
   return (
     <div className="space-y-4">
@@ -210,14 +228,14 @@ export function EntregasDemo() {
       {vista === "vendedor" && (
         <div className="grid gap-4 xl:grid-cols-2">
           <Subir onSubir={agregar} folios={facs.map((f) => f.folio)} />
-          <MisFacturas facs={facs} />
+          <MisFacturas facs={facs} cambiar={cambiar} />
         </div>
       )}
 
       {vista === "almacen" && (
         <div className="space-y-4">
           <h2 className="text-lg font-bold text-slate-900">Entrega de material</h2>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
             {TIPOS.map((t) => (
               <button key={t.id} type="button" onClick={() => setPestana(t.id)} className={`rounded-xl border-2 p-3 text-left ${pestana === t.id ? "border-brand-600 bg-brand-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
                 <span className="flex items-center justify-between text-sm font-bold text-slate-900"><span>{t.icono} {t.titulo}</span><span className={`rounded-full px-2 py-0.5 text-xs ${cuenta(t.id) ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"}`}>{cuenta(t.id)}</span></span>
@@ -225,7 +243,7 @@ export function EntregasDemo() {
             ))}
           </div>
 
-          {pestana !== "pronto" && <ListaSimple tipo={pestana} facs={facs.filter((f) => f.tipo === pestana)} cambiar={cambiar} />}
+          {pestana !== "pronto" && <ListaSimple tipo={pestana} facs={facs.filter((f) => f.tipo === pestana && visible(f))} cambiar={cambiar} />}
 
           {pestana === "pronto" && (
             <>
@@ -264,6 +282,7 @@ export function EntregasDemo() {
                             <p className="truncate text-xs text-slate-600">{f.cliente}</p>
                             <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora}</p>
                             {aviso && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {aviso}{hoyNoRecibe(f.restr) ? " · HOY NO RECIBE" : ""}</p>}
+                            {f.estado === "espera" && f.noEntregada && <p className="mt-1 rounded bg-red-50 px-1.5 py-1 text-[11px] font-semibold text-red-800">Regresó de la ruta {f.noEntregada.ruta}: {f.noEntregada.motivo}</p>}
                             {f.lat == null && <p className="mt-1 text-xs font-semibold text-red-700">No encontré la dirección en el mapa. <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Ubicarla a mano</button></p>}
                             {f.lat != null && !f.exacta && !listo && <p className="mt-1 text-[11px] text-amber-700">Ubicación aproximada (por colonia). <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Corregir en el mapa</button></p>}
                           </div>
@@ -289,7 +308,27 @@ export function EntregasDemo() {
                         {!listo && p && camiones === 2 && salieron.length === 0 && (
                           <button type="button" className="text-xs text-slate-500 underline" onClick={() => setFijo((x) => ({ ...x, [f.id]: p.camion === 1 ? 2 : 1 }))}>Pasar al camión {p.camion === 1 ? 2 : 1}</button>
                         )}
-                        {f.estado === "reparto" && <button type="button" className="text-xs font-semibold text-green-700 underline" onClick={() => cambiar(f.id, { estado: "entregada" })}>Marcar entregada</button>}
+                        {f.estado === "reparto" && (
+                          <div className="space-y-2">
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => { cambiar(f.id, { estado: "entregada" }); setFallo(null); }} className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-green-700">✓ Entregada</button>
+                              <button type="button" onClick={() => setFallo({ id: f.id, motivo: "" })} className="flex-1 rounded-lg border border-red-500 bg-white px-3 py-2 text-xs font-bold text-red-700 shadow-sm hover:bg-red-50">✗ No se pudo entregar</button>
+                            </div>
+                            {fallo?.id === f.id && (
+                              <div className="space-y-1.5 rounded-md border border-red-200 bg-white p-2">
+                                <p className="text-xs font-semibold text-slate-700">¿Por qué no se entregó? <span className="font-normal text-slate-500">(se le avisa al vendedor y pasa a la siguiente ruta)</span></p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {MOTIVOS_NO.map((m) => <button key={m} type="button" onClick={() => setFallo({ id: f.id, motivo: m })} className={`rounded-full border px-2.5 py-1 text-xs ${fallo.motivo === m ? "border-red-600 bg-red-600 text-white" : "border-slate-300 text-slate-700"}`}>{m}</button>)}
+                                </div>
+                                <Input value={fallo.motivo} maxLength={200} onChange={(e) => setFallo({ id: f.id, motivo: e.target.value })} placeholder="Otro motivo" />
+                                <div className="flex gap-2">
+                                  <Button type="button" variant="danger" className="text-xs" disabled={!fallo.motivo.trim()} onClick={() => noSePudo(f, fallo.motivo.trim())}>Pasar a la siguiente ruta</Button>
+                                  <Button type="button" variant="secondary" className="text-xs" onClick={() => setFallo(null)}>Cancelar</Button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </Card>
                     );
                   })}
@@ -347,8 +386,8 @@ export function EntregasDemo() {
 
 function ListaSimple({ tipo, facs, cambiar }: { tipo: Tipo; facs: Fac[]; cambiar: (id: string, c: Partial<Fac>) => void }) {
   const lista = facs.slice().sort((a, b) => (tipo === "despues" ? a.fecha.localeCompare(b.fecha) : 0) || a.orden - b.orden);
-  const hecho = tipo === "cliente" ? "Entregada al cliente" : tipo === "vendedor" ? "Se la llevó el vendedor" : "Entregada";
-  if (!lista.length) return <Card className="p-4 text-sm text-slate-500">No hay facturas en este apartado.</Card>;
+  const hecho = tipo === "cliente" ? "Entregada al cliente" : tipo === "vendedor" ? "Se la llevó el vendedor" : tipo === "paqueteria" ? "Entregada a la paquetería" : "Entregada";
+  if (!lista.length) return <Card className="p-4 text-sm text-slate-500">No hay facturas en este apartado.{tipo === "paqueteria" ? " Las de paquetería aparecen aquí hasta que el vendedor sube el número de guía." : ""}</Card>;
   return (
     <div className="space-y-2">
       {lista.map((f) => (
@@ -357,6 +396,7 @@ function ListaSimple({ tipo, facs, cambiar }: { tipo: Tipo; facs: Fac[]; cambiar
             <p className="text-sm font-bold text-slate-900">{f.folio} {tipo === "despues" && f.fecha && <span className="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">Entregar el {new Date(`${f.fecha}T12:00:00`).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span>}</p>
             <p className="text-xs text-slate-600">{f.cliente}</p>
             <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora} · {f.lineas.length} artículo(s)</p>
+            {tipo === "paqueteria" && <p className="mt-1 inline-block rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900">📦 {f.paqueteria || "Paquetería"} · guía {f.guia}</p>}
             {avisoDe(f.restr) && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {avisoDe(f.restr)}</p>}
           </div>
           {f.estado === "entregada" ? <span className="rounded-full bg-green-600 px-2.5 py-0.5 text-xs font-bold text-white">✓ {hecho}</span> : (
@@ -371,26 +411,48 @@ function ListaSimple({ tipo, facs, cambiar }: { tipo: Tipo; facs: Fac[]; cambiar
   );
 }
 
-function MisFacturas({ facs }: { facs: Fac[] }) {
+function MisFacturas({ facs, cambiar }: { facs: Fac[]; cambiar: (id: string, c: Partial<Fac>) => void }) {
+  const [guias, setGuias] = useState<Record<string, { paq: string; guia: string }>>({});
+  const faltanGuia = facs.filter((f) => f.tipo === "paqueteria" && !f.guia.trim() && f.estado !== "entregada").length;
+  const estatus = (f: Fac): { txt: string; cls: string } => {
+    if (f.estado === "entregada") return { txt: f.tipo === "paqueteria" ? "✓ Entregada a la paquetería" : "✓ Entregada", cls: "bg-slate-700 text-white" };
+    if (f.estado === "reparto") return { txt: `🚚 En reparto · camión ${f.camion} · llega aprox. ${f.eta}`, cls: "bg-green-600 text-white" };
+    if (f.tipo === "paqueteria") return f.guia.trim() ? { txt: "En almacén, por entregar a la paquetería", cls: "bg-violet-100 text-violet-800" } : { txt: "⚠ Falta subir la guía", cls: "bg-red-600 text-white" };
+    if (f.tipo === "despues") return { txt: `Programada para el ${f.fecha}`, cls: "bg-sky-100 text-sky-800" };
+    if (f.tipo === "cliente") return { txt: "Esperando a que venga el cliente", cls: "bg-sky-100 text-sky-800" };
+    if (f.tipo === "vendedor") return { txt: "Lista para que te la lleves", cls: "bg-sky-100 text-sky-800" };
+    if (f.noEntregada) return { txt: "No se entregó · sale en la siguiente ruta", cls: "bg-red-100 text-red-800" };
+    if (f.noSalio) return { txt: "Sale en la siguiente ruta", cls: "bg-amber-100 text-amber-800" };
+    return { txt: "En almacén, armando ruta", cls: "bg-slate-100 text-slate-700" };
+  };
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="text-base font-semibold text-slate-900">Mis facturas: ¿cómo va la entrega?</h2>
+      <div>
+        <h2 className="text-base font-semibold text-slate-900">Estatus de entrega de mis facturas</h2>
+        <p className="text-xs text-slate-500">Como en la bitácora: cada factura que subes y en qué va.</p>
+      </div>
+      {faltanGuia > 0 && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">Tienes {faltanGuia} factura(s) de paquetería sin número de guía. Almacén no las ve hasta que la subas.</p>}
       {facs.length === 0 && <p className="text-sm text-slate-500">Aquí verás cada factura que subas y en qué va.</p>}
       <div className="divide-y divide-slate-100">
         {facs.slice().reverse().map((f) => {
           const t = TIPOS.find((x) => x.id === f.tipo)!;
-          const e = f.estado === "entregada" ? { txt: "Entregada", cls: "bg-slate-700 text-white" }
-            : f.estado === "reparto" ? { txt: `🚚 En reparto · camión ${f.camion} · llega aprox. ${f.eta}`, cls: "bg-green-600 text-white" }
-            : f.tipo !== "pronto" ? { txt: f.tipo === "despues" ? `Programada para el ${f.fecha}` : f.tipo === "cliente" ? "Esperando a que venga el cliente" : "Lista para que te la lleves", cls: "bg-sky-100 text-sky-800" }
-            : f.noSalio ? { txt: "Sale en la siguiente ruta", cls: "bg-amber-100 text-amber-800" }
-            : { txt: "En almacén, armando ruta", cls: "bg-slate-100 text-slate-700" };
+          const e = estatus(f);
+          const g = guias[f.id] ?? { paq: f.paqueteria, guia: "" };
           return (
-            <div key={f.id} className="space-y-1 py-2.5">
+            <div key={f.id} className="space-y-1.5 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm"><b>{f.folio}</b> <span className="text-slate-500">· {f.cliente}</span></span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${e.cls}`}>{e.txt}</span>
               </div>
-              <p className="text-xs text-slate-500">{t.icono} {t.titulo} · subida {f.hora}</p>
+              <p className="text-xs text-slate-500">{t.icono} {t.titulo} · subida {f.hora}{f.tipo === "paqueteria" && f.guia.trim() ? ` · ${f.paqueteria || "Paquetería"} · guía ${f.guia}` : ""}</p>
+              {f.tipo === "paqueteria" && !f.guia.trim() && f.estado !== "entregada" && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50 p-2">
+                  <Input value={g.paq} maxLength={40} onChange={(ev) => setGuias({ ...guias, [f.id]: { ...g, paq: ev.target.value } })} placeholder="Paquetería (ej. Estafeta)" className="w-44" />
+                  <Input value={g.guia} maxLength={40} onChange={(ev) => setGuias({ ...guias, [f.id]: { ...g, guia: ev.target.value } })} placeholder="Número de guía" className="w-48" />
+                  <Button type="button" className="text-xs" disabled={g.guia.trim().length < 4} onClick={() => { cambiar(f.id, { guia: g.guia.trim(), paqueteria: g.paq.trim() }); toast(`Guía de ${f.folio} guardada: a almacén ya le aparece.`, "success"); }}>Subir guía</Button>
+                </div>
+              )}
+              {f.estado === "espera" && f.noEntregada && <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs text-red-900"><b>No se pudo entregar en la ruta {f.noEntregada.ruta}:</b> {f.noEntregada.motivo}. Pasa a la siguiente ruta.</p>}
               {f.estado === "espera" && f.noSalio && <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900"><b>No salió en la ruta {f.noSalio.ruta}:</b> {f.noSalio.motivo}. Saldrá en la siguiente ruta.</p>}
             </div>
           );
@@ -401,9 +463,11 @@ function MisFacturas({ facs }: { facs: Fac[] }) {
 }
 
 /** El vendedor sube su factura: primero elige el tipo de entrega. */
-function Subir({ onSubir, folios }: { onSubir: (f: Omit<Fac, "id" | "orden" | "hora" | "estado" | "va" | "motivo" | "noSalio" | "camion" | "ruta" | "eta">) => void; folios: string[] }) {
+function Subir({ onSubir, folios }: { onSubir: (f: Nueva) => void; folios: string[] }) {
   const [tipo, setTipo] = useState<Tipo | null>(null);
   const [fecha, setFecha] = useState("");
+  const [paq, setPaq] = useState("");
+  const [guia, setGuia] = useState("");
   const [leida, setLeida] = useState<FacturaLeida | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const [cual, setCual] = useState<"fiscal" | "entrega">("fiscal");
@@ -429,7 +493,7 @@ function Subir({ onSubir, folios }: { onSubir: (f: Omit<Fac, "id" | "orden" | "h
     setLeyendo(false);
   };
   const limpiar = () => {
-    setLeida(null); setDir(""); setTipo(null); setFecha(""); setConRestr(false); setRestr({ desde: "", hasta: "", dias: [], nota: "" });
+    setLeida(null); setDir(""); setTipo(null); setFecha(""); setPaq(""); setGuia(""); setConRestr(false); setRestr({ desde: "", hasta: "", dias: [], nota: "" });
     if (archivo.current) archivo.current.value = "";
   };
   const subir = async () => {
@@ -438,17 +502,22 @@ function Subir({ onSubir, folios }: { onSubir: (f: Omit<Fac, "id" | "orden" | "h
     if (!leida) return toast("Sube el PDF de la factura", "error");
     if ((tipo === "pronto" || tipo === "despues") && dir.trim().length < 5) return toast("Falta la dirección de entrega", "error");
     setSubiendo(true);
-    const u = dir.trim().length >= 5 ? await ubicarDireccionAction(dir).catch(() => null) : null;
+    // Solo se ubica en el mapa lo que va en ruta.
+    const enRuta = tipo === "pronto" || tipo === "despues";
+    const u = enRuta && dir.trim().length >= 5 ? await ubicarDireccionAction(dir).catch(() => null) : null;
     setSubiendo(false);
     let folio = (leida.folio ?? "").trim() || `SIN-FOLIO-${folios.length + 1}`;
     if (folios.includes(folio)) folio = `${folio} (${folios.filter((x) => x.startsWith(folio)).length + 1})`;
     onSubir({
       folio, cliente: leida.nombreComercial || leida.cliente || leida.razonSocial || "Cliente", direccion: dir.trim(),
       lat: u?.lat ?? null, lng: u?.lng ?? null, exacta: !!u?.exacta, tipo, fecha: tipo === "despues" ? fecha : "",
+      paqueteria: tipo === "paqueteria" ? paq.trim() : "", guia: tipo === "paqueteria" ? guia.trim() : "",
       restr: conRestr && (restr.desde || restr.hasta || restr.dias.length || restr.nota.trim()) ? restr : null,
       lineas: leida.lineas.map((l) => ({ clave: l.clave ?? "", descripcion: l.descripcion, cantidad: l.cantidad ?? null, unidad: l.unidad ?? "" })),
     });
-    toast(u ? `Factura ${folio} subida: a almacén ya le salió${tipo === "pronto" ? " en el mapa" : ""}.` : `Factura ${folio} subida. No encontré la dirección en el mapa: almacén la puede ubicar a mano.`, u ? "success" : "info");
+    if (tipo === "paqueteria") toast(guia.trim() ? `Factura ${folio} subida con guía: a almacén ya le salió en Paquetería.` : `Factura ${folio} subida SIN guía: almacén no la ve hasta que subas el número de guía.`, guia.trim() ? "success" : "info");
+    else if (!enRuta) toast(`Factura ${folio} subida: a almacén ya le salió.`, "success");
+    else toast(u ? `Factura ${folio} subida: a almacén ya le salió${tipo === "pronto" ? " en el mapa" : ""}.` : `Factura ${folio} subida. No encontré la dirección en el mapa: almacén la puede ubicar a mano.`, u ? "success" : "info");
     limpiar();
   };
 
@@ -469,6 +538,15 @@ function Subir({ onSubir, folios }: { onSubir: (f: Omit<Fac, "id" | "orden" | "h
           <label className="flex items-center gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Fecha de entrega
             <input type="date" min={hoyISO()} value={fecha} onChange={(e) => setFecha(e.target.value)} className="rounded-md border border-slate-300 px-2 py-1.5" />
           </label>
+        )}
+        {tipo === "paqueteria" && (
+          <div className="space-y-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-950">
+            <div className="flex flex-wrap gap-2">
+              <Input value={paq} maxLength={40} onChange={(e) => setPaq(e.target.value)} placeholder="Paquetería (ej. Estafeta, Paquetexpress)" className="w-64" />
+              <Input value={guia} maxLength={40} onChange={(e) => setGuia(e.target.value)} placeholder="Número de guía" className="w-52" />
+            </div>
+            <p className="text-xs">{guia.trim() ? "Con la guía puesta le aparece a almacén de inmediato." : "Si todavía no tienes la guía puedes subir la factura, pero almacén NO la verá hasta que pongas el número de guía (lo agregas después en el estatus)."}</p>
+          </div>
         )}
       </div>
 
