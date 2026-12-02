@@ -19,7 +19,18 @@ const TIPOS: { id: Tipo; titulo: string; texto: string; icono: string }[] = [
 ];
 const MOTIVOS_NO = ["Cliente cerrado", "No había quien recibiera", "Devolución: rechazó el material", "No alcanzó el tiempo"];
 const DIAS = ["D", "L", "M", "X", "J", "V", "S"];
-const COLOR = { 1: "#2563eb", 2: "#db2777", espera: "#64748b", reparto: "#16a34a" } as const;
+const COLOR = { 1: "#2563eb", 2: "#db2777", espera: "#64748b" } as const;
+/** Estados con el mismo color en toda la pantalla: gris pendiente, azul en proceso, verde terminado, rojo problema. */
+const PILL = {
+  pendiente: "bg-slate-100 text-slate-700 ring-1 ring-slate-200",
+  espera: "bg-amber-100 text-amber-800",
+  proceso: "bg-sky-100 text-sky-800 ring-1 ring-sky-200",
+  hecho: "bg-green-600 text-white",
+  problema: "bg-red-100 text-red-800",
+} as const;
+/** Boton de "marcar como hecho": gris mientras esta pendiente; al picarle queda en verde (y se puede deshacer). */
+const BTN_MARCAR = "inline-flex items-center gap-1.5 rounded-lg border-2 border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:border-green-600 hover:bg-green-50 hover:text-green-800";
+const BTN_NO = "inline-flex items-center gap-1.5 rounded-lg border-2 border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:border-red-500 hover:bg-red-50 hover:text-red-700";
 const MOTIVOS = ["No cabe en el camión", "Falta surtir material", "El cliente no recibe a esta hora", "Queda muy lejos de esta ruta"];
 // Av. Heroico Colegio Militar 5901-C (aproximada; se afina sola con el mapa o moviendola a mano).
 const BASE0 = { lat: 28.6795, lng: -106.0802 };
@@ -232,11 +243,11 @@ export function EntregasDemo() {
       const aviso = avisoDe(f.restr);
       return {
         id: f.id, lat: f.lat!, lng: f.lng!,
-        texto: f.estado === "reparto" ? "✓" : p ? String(p.n) : "…",
-        color: f.estado === "reparto" ? COLOR.reparto : p ? COLOR[p.camion as 1 | 2] : COLOR.espera,
+        texto: f.estado === "reparto" ? "🚚" : p ? String(p.n) : "…",
+        color: f.estado === "reparto" ? COLOR[(f.camion ?? 1) as 1 | 2] : p ? COLOR[p.camion as 1 | 2] : COLOR.espera,
         titulo: `${f.folio} · ${f.cliente}${p ? ` · llega ${aHora(p.llega)}` : f.estado === "reparto" ? " · en reparto" : " · en espera"}`,
         aviso: aviso ? `${aviso}${p?.tarde ? " · LLEGA TARDE" : ""}` : null,
-        apagado: !p,
+        apagado: !p && f.estado !== "reparto",
       };
     }),
   ];
@@ -251,6 +262,10 @@ export function EntregasDemo() {
     cambiar(f.id, { estado: "espera", va: true, motivo: "", noEntregada: { ruta: f.ruta ?? rutaNum, motivo, por, at }, camion: null, eta: null, historial: [...f.historial, { at, txt: `No entregada (marcó ${por}): ${motivo}` }] });
     setFallo(null);
     toast(`${f.folio}: no entregada. Regresa a la lista de almacén para la siguiente ruta y el vendedor ya ve el motivo.`, "info");
+  };
+  const deshacer = (f: Fac) => {
+    cambiar(f.id, { estado: f.tipo === "pronto" && f.camion ? "reparto" : "espera", foto: null, entregadaAt: null, entregadaPor: null, historial: [...f.historial, { at: fechaHora(), txt: "Se deshizo la entrega (almacén)" }] });
+    toast(`${f.folio} regresó a pendiente.`, "info");
   };
   const entregar = (f: Fac, por: string, foto: string | null) => {
     const at = fechaHora();
@@ -297,7 +312,15 @@ export function EntregasDemo() {
 
       {vista === "almacen" && (
         <div className="space-y-4">
-          <h2 className="text-lg font-bold text-slate-900">Entrega de material</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-slate-900">Entrega de material</h2>
+            <span className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+              <span className={`rounded-full px-2 py-0.5 ${PILL.pendiente}`}>Pendiente</span>
+              <span className={`rounded-full px-2 py-0.5 ${PILL.proceso}`}>En reparto</span>
+              <span className={`rounded-full px-2 py-0.5 ${PILL.hecho}`}>Entregada</span>
+              <span className={`rounded-full px-2 py-0.5 ${PILL.problema}`}>No entregada</span>
+            </span>
+          </div>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
             {TIPOS.map((t) => (
               <button key={t.id} type="button" onClick={() => setPestana(t.id)} className={`rounded-xl border-2 p-3 text-left ${pestana === t.id ? "border-brand-600 bg-brand-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
@@ -306,7 +329,7 @@ export function EntregasDemo() {
             ))}
           </div>
 
-          {pestana !== "pronto" && <ListaSimple tipo={pestana} facs={facs.filter((f) => f.tipo === pestana && visible(f))} cambiar={cambiar} />}
+          {pestana !== "pronto" && <ListaSimple tipo={pestana} facs={facs.filter((f) => f.tipo === pestana && visible(f))} cambiar={cambiar} entregar={(f) => entregar(f, "almacén", null)} deshacer={deshacer} />}
 
           {pestana === "pronto" && (
             <>
@@ -339,22 +362,22 @@ export function EntregasDemo() {
                     const aviso = avisoDe(f.restr);
                     const listo = f.estado !== "espera";
                     return (
-                      <Card key={f.id} className={`space-y-2 p-3 ${listo ? "border-green-200 bg-green-50/50" : f.va ? "" : "border-slate-300 bg-slate-50"}`}>
+                      <Card key={f.id} className={`space-y-2 p-3 ${f.estado === "entregada" ? "border-green-200 bg-green-50/50" : f.estado === "reparto" ? "border-sky-200 bg-sky-50/40" : f.va ? "" : "border-slate-300 bg-slate-50"}`}>
                         <div className="flex items-start gap-3">
                           {!listo && <input type="checkbox" checked={f.va} onChange={(e) => cambiar(f.id, { va: e.target.checked, motivo: e.target.checked ? "" : f.motivo })} className="mt-1 h-5 w-5 accent-green-600" aria-label={`${f.folio} va en esta ruta`} />}
                           <div className="min-w-0 flex-1">
                             <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-900">
                               <span className="text-xs font-semibold text-slate-400">#{f.orden}</span> {f.folio}
                               {p && <span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: COLOR[p.camion as 1 | 2] }}>Camión {p.camion} · parada {p.n} · {aHora(p.llega)}</span>}
-                              {f.estado === "reparto" && <span className="rounded-full bg-green-600 px-2 py-0.5 text-[11px] font-bold text-white">En reparto · camión {f.camion} · {f.eta}</span>}
-                              {f.estado === "entregada" && <span className="rounded-full bg-slate-700 px-2 py-0.5 text-[11px] font-bold text-white">Entregada</span>}
+                              {f.estado === "reparto" && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PILL.proceso}`}>🚚 En reparto · camión {f.camion} · {f.eta}</span>}
+                              {f.estado === "entregada" && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PILL.hecho}`}>✓ Entregada</span>}
                               {p?.tarde && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">Llega tarde</span>}
                             </p>
                             <p className="truncate text-xs text-slate-600">{f.cliente}</p>
                             <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora}</p>
                             {aviso && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {aviso}{hoyNoRecibe(f.restr) ? " · HOY NO RECIBE" : ""}</p>}
                             {f.estado === "espera" && f.noEntregada && <p className="mt-1 rounded bg-red-50 px-1.5 py-1 text-[11px] font-semibold text-red-800">No entregada en la ruta {f.noEntregada.ruta} ({f.noEntregada.por}, {f.noEntregada.at}): {f.noEntregada.motivo}</p>}
-                            {f.estado === "entregada" && <p className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-green-800">✓ Entregada {f.entregadaAt} por {f.entregadaPor}{f.foto && <button type="button" onClick={() => setVerFoto(f.foto)} className="overflow-hidden rounded border border-green-300"><img src={f.foto} alt="Foto de la entrega" className="h-10 w-14 object-cover" /></button>}</p>}
+                            {f.estado === "entregada" && <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-green-800">✓ Entregada {f.entregadaAt} por {f.entregadaPor}{f.foto && <button type="button" onClick={() => setVerFoto(f.foto)} className="overflow-hidden rounded border border-green-300"><img src={f.foto} alt="Foto de la entrega" className="h-10 w-14 object-cover" /></button>}<button type="button" onClick={() => deshacer(f)} className="font-normal text-slate-500 underline">Deshacer</button></p>}
                             {f.lat == null && <p className="mt-1 text-xs font-semibold text-red-700">No encontré la dirección en el mapa. <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Ubicarla a mano</button></p>}
                             {f.lat != null && !f.exacta && !listo && <p className="mt-1 text-[11px] text-amber-700">Ubicación aproximada (por colonia). <button type="button" className="underline" onClick={() => setPick({ que: "fac", id: f.id })}>Corregir en el mapa</button></p>}
                           </div>
@@ -383,12 +406,13 @@ export function EntregasDemo() {
                         {f.estado === "reparto" && (
                           <div className="space-y-2">
                             <div className="flex gap-2">
-                              <button type="button" onClick={() => entregar(f, "almacén", null)} className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-green-700">✓ Entregada</button>
-                              <button type="button" onClick={() => setFallo({ id: f.id, motivo: "" })} className="flex-1 rounded-lg border border-red-500 bg-white px-3 py-2 text-xs font-bold text-red-700 shadow-sm hover:bg-red-50">✗ No se pudo entregar</button>
+                              <button type="button" onClick={() => entregar(f, "almacén", null)} className={`flex-1 justify-center ${BTN_MARCAR}`}><span className="h-3.5 w-3.5 rounded-full border-2 border-current" aria-hidden />Marcar entregada</button>
+                              <button type="button" onClick={() => setFallo(fallo?.id === f.id ? null : { id: f.id, motivo: "" })} className={`flex-1 justify-center ${fallo?.id === f.id ? "inline-flex items-center gap-1.5 rounded-lg border-2 border-red-500 bg-red-50 px-3 py-2 text-xs font-bold text-red-700" : BTN_NO}`}>✗ No se pudo entregar</button>
                             </div>
                             {fallo?.id === f.id && (
                               <div className="space-y-1.5 rounded-md border border-red-200 bg-white p-2">
-                                <p className="text-xs font-semibold text-slate-700">¿Por qué no se entregó? <span className="font-normal text-slate-500">(por si al repartidor se le pasó marcarlo; se le avisa al vendedor y pasa a la siguiente ruta)</span></p>
+                                <p className="text-[11px] text-slate-500">Lo normal es que lo marque el repartidor desde su celular; esto es por si se le pasó.</p>
+                                <p className="text-xs font-semibold text-slate-700">¿Por qué no se entregó? <span className="font-normal text-slate-500">(; se le avisa al vendedor y pasa a la siguiente ruta)</span></p>
                                 <div className="flex flex-wrap gap-1.5">
                                   {MOTIVOS_NO.map((m) => <button key={m} type="button" onClick={() => setFallo({ id: f.id, motivo: m })} className={`rounded-full border px-2.5 py-1 text-xs ${fallo.motivo === m ? "border-red-600 bg-red-600 text-white" : "border-slate-300 text-slate-700"}`}>{m}</button>)}
                                 </div>
@@ -440,11 +464,12 @@ export function EntregasDemo() {
                             <li className="text-slate-500">{aHora(r.ruta.regreso)} · De regreso en almacén</li>
                           </ol>
                         )}
-                        {r.orden.length > 0 && <button type="button" onClick={() => salio(r.camion)} className="w-full rounded-lg bg-green-600 px-3 py-2.5 text-sm font-bold text-white shadow hover:bg-green-700">🚚 Salió el camión {r.camion} · En reparto</button>}
+                        {r.orden.length > 0 && <button type="button" onClick={() => salio(r.camion)} className="w-full rounded-lg px-3 py-2.5 text-sm font-bold text-white shadow hover:brightness-110" style={{ background: COLOR[r.camion as 1 | 2] }}>🚚 Marcar que ya salió el camión {r.camion}</button>}
+                        {r.orden.length > 0 && <p className="text-center text-[11px] text-slate-500">Al marcarlo, a los vendedores les cambia a “En reparto” y al repartidor le aparece su lista.</p>}
                       </Card>
                     ))}
                   </div>
-                  {salieron.length > 0 && <p className="text-xs text-green-700">En reparto: camión {salieron.join(" y ")} de la ruta {rutaNum}.</p>}
+                  {salieron.length > 0 && <p className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${PILL.proceso}`}>🚚 En reparto: camión {salieron.join(" y ")} de la ruta {rutaNum}</p>}
                   <p className="text-[11px] text-slate-500">La ruta se calcula sola: sale de almacén, pasa primero por quien cierra más temprano y cuenta {MIN_DESCARGA} min de descarga por cliente. {conGoogle ? "Los tiempos y la línea son de Google Maps, por calle y con tráfico." : "Sin Google Maps los tiempos son estimados (línea recta y velocidad de ciudad)."}</p>
                 </div>
               </div>
@@ -456,29 +481,48 @@ export function EntregasDemo() {
   );
 }
 
-function ListaSimple({ tipo, facs, cambiar }: { tipo: Tipo; facs: Fac[]; cambiar: (id: string, c: Partial<Fac>) => void }) {
-  const lista = facs.slice().sort((a, b) => (tipo === "despues" ? a.fecha.localeCompare(b.fecha) : 0) || a.orden - b.orden);
+function ListaSimple({ tipo, facs, cambiar, entregar, deshacer }: { tipo: Tipo; facs: Fac[]; cambiar: (id: string, c: Partial<Fac>) => void; entregar: (f: Fac) => void; deshacer: (f: Fac) => void }) {
+  const orden = (a: Fac, b: Fac) => (tipo === "despues" ? a.fecha.localeCompare(b.fecha) : 0) || a.orden - b.orden;
+  const pend = facs.filter((f) => f.estado !== "entregada").sort(orden);
+  const hechas = facs.filter((f) => f.estado === "entregada").sort(orden);
+  const accion = tipo === "cliente" ? "Marcar entregada al cliente" : tipo === "vendedor" ? "Marcar que se la llevó" : tipo === "paqueteria" ? "Marcar entregada a la paquetería" : "Marcar entregada";
   const hecho = tipo === "cliente" ? "Entregada al cliente" : tipo === "vendedor" ? "Se la llevó el vendedor" : tipo === "paqueteria" ? "Entregada a la paquetería" : "Entregada";
-  if (!lista.length) return <Card className="p-4 text-sm text-slate-500">No hay facturas en este apartado.{tipo === "paqueteria" ? " Las de paquetería aparecen aquí hasta que el vendedor sube el número de guía." : ""}</Card>;
+  const espera = tipo === "cliente" ? "Esperando al cliente" : tipo === "vendedor" ? "Esperando al vendedor" : tipo === "paqueteria" ? "Por entregar a la paquetería" : "Programada";
+  if (!facs.length) return <Card className="p-4 text-sm text-slate-500">No hay facturas en este apartado.{tipo === "paqueteria" ? " Las de paquetería aparecen aquí hasta que el vendedor sube el número de guía." : ""}</Card>;
+  const fila = (f: Fac) => (
+    <Card key={f.id} className={`flex flex-wrap items-center gap-3 p-3 ${f.estado === "entregada" ? "border-green-200 bg-green-50/50" : ""}`}>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-900">
+          {f.folio}
+          {f.estado === "entregada"
+            ? <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PILL.hecho}`}>✓ {hecho}{f.entregadaAt ? ` · ${f.entregadaAt}` : ""}</span>
+            : <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${PILL.pendiente}`}>{espera}</span>}
+          {tipo === "despues" && f.fecha && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">Entregar el {new Date(`${f.fecha}T12:00:00`).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span>}
+        </p>
+        <p className="text-xs text-slate-600">{f.cliente}</p>
+        <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora} · {f.lineas.length} artículo(s)</p>
+        {tipo === "paqueteria" && <p className="mt-1 inline-block rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900">📦 {f.paqueteria || "Paquetería"} · guía {f.guia}</p>}
+        {avisoDe(f.restr) && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {avisoDe(f.restr)}</p>}
+      </div>
+      {f.estado === "entregada" ? (
+        <span className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-green-600 bg-green-600 px-3 py-2 text-xs font-bold text-white">✓ {hecho}</span>
+          <button type="button" onClick={() => deshacer(f)} className="text-xs text-slate-500 underline">Deshacer</button>
+        </span>
+      ) : (
+        <span className="flex flex-wrap gap-2">
+          {tipo === "despues" && <Button type="button" variant="secondary" className="text-xs" onClick={() => cambiar(f.id, { tipo: "pronto", va: true })}>Pasar a la ruta de hoy</Button>}
+          <button type="button" onClick={() => entregar(f)} className={BTN_MARCAR}><span className="h-3.5 w-3.5 rounded-full border-2 border-current" aria-hidden />{accion}</button>
+        </span>
+      )}
+    </Card>
+  );
   return (
     <div className="space-y-2">
-      {lista.map((f) => (
-        <Card key={f.id} className={`flex flex-wrap items-center gap-3 p-3 ${f.estado === "entregada" ? "border-green-200 bg-green-50/50" : ""}`}>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-slate-900">{f.folio} {tipo === "despues" && f.fecha && <span className="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">Entregar el {new Date(`${f.fecha}T12:00:00`).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span>}</p>
-            <p className="text-xs text-slate-600">{f.cliente}</p>
-            <p className="text-xs text-slate-500">{f.direccion} · subida {f.hora} · {f.lineas.length} artículo(s)</p>
-            {tipo === "paqueteria" && <p className="mt-1 inline-block rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900">📦 {f.paqueteria || "Paquetería"} · guía {f.guia}</p>}
-            {avisoDe(f.restr) && <p className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">⏰ {avisoDe(f.restr)}</p>}
-          </div>
-          {f.estado === "entregada" ? <span className="rounded-full bg-green-600 px-2.5 py-0.5 text-xs font-bold text-white">✓ {hecho}</span> : (
-            <span className="flex gap-2">
-              {tipo === "despues" && <Button type="button" variant="secondary" className="text-xs" onClick={() => cambiar(f.id, { tipo: "pronto", va: true })}>Pasar a la ruta de hoy</Button>}
-              <button type="button" onClick={() => cambiar(f.id, { estado: "entregada" })} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white hover:bg-green-700">✓ {hecho}</button>
-            </span>
-          )}
-        </Card>
-      ))}
+      {pend.length === 0 && <Card className="p-3 text-sm text-slate-500">Nada pendiente aquí.</Card>}
+      {pend.map(fila)}
+      {hechas.length > 0 && <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Ya entregadas ({hechas.length})</p>}
+      {hechas.map(fila)}
     </div>
   );
 }
@@ -487,15 +531,15 @@ function MisFacturas({ facs, cambiar, verFoto }: { facs: Fac[]; cambiar: (id: st
   const [guias, setGuias] = useState<Record<string, { paq: string; guia: string }>>({});
   const faltanGuia = facs.filter((f) => f.tipo === "paqueteria" && !f.guia.trim() && f.estado !== "entregada").length;
   const estatus = (f: Fac): { txt: string; cls: string } => {
-    if (f.estado === "entregada") return { txt: f.tipo === "paqueteria" ? "✓ Entregada a la paquetería" : `✓ Entregada${f.entregadaAt ? ` · ${f.entregadaAt}` : ""}`, cls: "bg-slate-700 text-white" };
-    if (f.estado === "reparto") return { txt: `🚚 En reparto · camión ${f.camion} · llega aprox. ${f.eta}`, cls: "bg-green-600 text-white" };
-    if (f.tipo === "paqueteria") return f.guia.trim() ? { txt: "En almacén, por entregar a la paquetería", cls: "bg-violet-100 text-violet-800" } : { txt: "⚠ Falta subir la guía", cls: "bg-red-600 text-white" };
-    if (f.tipo === "despues") return { txt: `Programada para el ${f.fecha}`, cls: "bg-sky-100 text-sky-800" };
-    if (f.tipo === "cliente") return { txt: "Esperando a que venga el cliente", cls: "bg-sky-100 text-sky-800" };
-    if (f.tipo === "vendedor") return { txt: "Lista para que te la lleves", cls: "bg-sky-100 text-sky-800" };
-    if (f.noEntregada) return { txt: "No se entregó · sale en la siguiente ruta", cls: "bg-red-100 text-red-800" };
-    if (f.noSalio) return { txt: "Sale en la siguiente ruta", cls: "bg-amber-100 text-amber-800" };
-    return { txt: "En almacén, armando ruta", cls: "bg-slate-100 text-slate-700" };
+    if (f.estado === "entregada") return { txt: f.tipo === "paqueteria" ? "✓ Entregada a la paquetería" : `✓ Entregada${f.entregadaAt ? ` · ${f.entregadaAt}` : ""}`, cls: PILL.hecho };
+    if (f.estado === "reparto") return { txt: `🚚 En reparto · camión ${f.camion} · llega aprox. ${f.eta}`, cls: PILL.proceso };
+    if (f.tipo === "paqueteria") return f.guia.trim() ? { txt: "En almacén, por entregar a la paquetería", cls: PILL.pendiente } : { txt: "⚠ Falta subir la guía", cls: "bg-red-600 text-white" };
+    if (f.tipo === "despues") return { txt: `Programada para el ${f.fecha}`, cls: PILL.pendiente };
+    if (f.tipo === "cliente") return { txt: "Esperando a que venga el cliente", cls: PILL.pendiente };
+    if (f.tipo === "vendedor") return { txt: "Lista para que te la lleves", cls: PILL.pendiente };
+    if (f.noEntregada) return { txt: "No se entregó · sale en la siguiente ruta", cls: PILL.problema };
+    if (f.noSalio) return { txt: "Sale en la siguiente ruta", cls: PILL.espera };
+    return { txt: "En almacén, armando ruta", cls: PILL.pendiente };
   };
   return (
     <Card className="space-y-3 p-4">
@@ -605,13 +649,13 @@ function Repartidor({ facs, responsable, paradaDe, entregar, noSePudo, verFoto }
 
       {misCam.length > 0 && enRuta.length === 0 && porSalir.length === 0 && <Card className="p-4 text-center text-sm text-slate-500">No tienes entregas pendientes. Cuando almacén marque que salió tu camión, aquí te salen.</Card>}
 
-      {enRuta.length > 0 && <p className="text-xs font-bold uppercase tracking-wide text-green-700">🚚 En reparto · {enRuta.length} parada(s)</p>}
+      {enRuta.length > 0 && <p className="text-xs font-bold uppercase tracking-wide text-sky-700">🚚 En reparto · te faltan {enRuta.length} parada(s)</p>}
       {enRuta.map((f, i) => {
         const aviso = avisoDe(f.restr);
         return (
-          <Card key={f.id} className="space-y-3 border-2 border-green-200 p-4">
+          <Card key={f.id} className="space-y-3 border-2 border-sky-200 p-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green-600 text-base font-black text-white">{i + 1}</span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-black text-white" style={{ background: COLOR[(f.camion ?? 1) as 1 | 2] }}>{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="text-base font-bold text-slate-900">{f.cliente}</p>
                 <p className="text-xs text-slate-500">{f.folio} · llega aprox. {f.eta}</p>
@@ -626,8 +670,8 @@ function Repartidor({ facs, responsable, paradaDe, entregar, noSePudo, verFoto }
             </details>
             <a href={mapsUrl(f)} target="_blank" rel="noreferrer" className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-brand-600 bg-white py-3 text-sm font-bold text-brand-700">🧭 Cómo llegar (Google Maps)</a>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" disabled={subiendo === f.id} onClick={() => tomarFoto(f)} className="rounded-xl bg-green-600 py-4 text-base font-black text-white shadow active:scale-[0.98] disabled:opacity-60">{subiendo === f.id ? "Guardando…" : "📷 Entregada"}</button>
-              <button type="button" onClick={() => setNo({ id: f.id, motivo: "" })} className="rounded-xl border-2 border-red-500 bg-white py-4 text-base font-black text-red-700 active:scale-[0.98]">✗ No entregada</button>
+              <button type="button" disabled={subiendo === f.id} onClick={() => tomarFoto(f)} className="rounded-xl bg-brand-600 py-4 text-base font-black text-white shadow active:scale-[0.98] disabled:opacity-60">{subiendo === f.id ? "Guardando…" : "📷 Entregar (foto)"}</button>
+              <button type="button" onClick={() => setNo(no?.id === f.id ? null : { id: f.id, motivo: "" })} className={`rounded-xl border-2 py-4 text-base font-black active:scale-[0.98] ${no?.id === f.id ? "border-red-500 bg-red-50 text-red-700" : "border-slate-300 bg-white text-slate-700"}`}>✗ No entregada</button>
             </div>
             {no?.id === f.id && (
               <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
