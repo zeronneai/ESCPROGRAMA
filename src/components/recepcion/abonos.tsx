@@ -98,7 +98,7 @@ export function AbonosRecepcion({ abonos, modo, falta = false }: { abonos: Abono
             </div>
             <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
               {l.map((a, i) => (
-                <div key={a.id} className={`space-y-2 px-3 py-2.5 ${a.estado === "recibida" ? "bg-green-50/60" : a.estado === "rechazada" ? "bg-red-50/60" : ""}`}>
+                <div key={a.id} className={`space-y-2 px-3 py-2.5 ${a.estado === "recibida" ? "bg-green-50/60" : a.estado === "rechazada" ? "bg-red-50/60" : finanzas ? "bg-amber-50/70" : ""}`}>
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="font-semibold text-slate-900">Abono {i + 1}: {money2(a.abono, a.moneda)}</span>
@@ -110,8 +110,8 @@ export function AbonosRecepcion({ abonos, modo, falta = false }: { abonos: Abono
                     </span>
                     {finanzas && a.estado === "por_recibir" ? (
                       <span className="flex shrink-0 gap-1.5">
-                        <Button type="button" variant="secondary" className="border-green-600 text-xs text-green-700" loading={es(`${a.id}:recibida`)} disabled={alguno} onClick={() => revisar(a, "recibida")}>✓ Recibir abono</Button>
-                        <Button type="button" variant="secondary" className="border-red-500 text-xs text-red-700" disabled={alguno} onClick={() => setRechazo({ id: a.id, motivo: "" })}>✗ Rechazar</Button>
+                        <button type="button" disabled={alguno} onClick={() => revisar(a, "recibida")} className="rounded-lg border border-green-600 bg-green-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-green-700 disabled:opacity-50">{es(`${a.id}:recibida`) ? "Guardando…" : "✓ Recibir abono"}</button>
+                        <button type="button" disabled={alguno} onClick={() => setRechazo({ id: a.id, motivo: "" })} className="rounded-lg border border-red-500 bg-white px-3 py-2 text-xs font-semibold text-red-700 shadow-sm hover:bg-red-50 disabled:opacity-50">✗ Rechazar</button>
                       </span>
                     ) : (
                       <span className="flex shrink-0 items-center gap-2">
