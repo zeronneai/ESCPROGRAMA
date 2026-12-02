@@ -53,6 +53,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/comprador/configuracion", label: "Configuración", icon: "settings", secondary: true },
     { href: "/comprador/demo-recepcion", label: "Demo: Recepción de facturas", icon: "inbox", secondary: true },
     { href: "/comprador/demo-entregas", label: "Demo: Entrega de material", icon: "truck", secondary: true },
+    { href: "/comprador/demo-checador", label: "Demo: Checador con rostro", icon: "users", secondary: true },
     { href: "/comprador/auditoria", label: "Auditoría", icon: "shield", secondary: true },
     { href: "/minutas", label: "Minutas", icon: "clipboard", secondary: true },
     { href: "/documentos", label: "Documentos", icon: "list", secondary: true },
