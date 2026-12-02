@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aHora, aMin, armarRutas, mejorOrden, recorrer, type Parada } from "@/lib/rutas";
+import { aHora, aMin, armarRutas, mejorOrden, recorrer, recorrerTramos, type Parada } from "@/lib/rutas";
 
 const base = { lat: 28.6795, lng: -106.0802 };
 const p = (id: string, lat: number, lng: number, hasta?: string, desde?: string): Parada => ({ id, lat, lng, hasta: aMin(hasta), desde: aMin(desde) });
@@ -41,5 +41,13 @@ describe("rutas de reparto", () => {
   it("con mas de 8 paradas tambien arma la ruta completa", () => {
     const ps = Array.from({ length: 12 }, (_, i) => p(`x${i}`, 28.6 + (i % 4) * 0.03, -106.13 + Math.floor(i / 4) * 0.04));
     expect(mejorOrden(base, ps, 540)).toHaveLength(12);
+  });
+  it("con tiempos reales por tramo (Google) calcula llegadas, esperas, tarde y regreso", () => {
+    const r = recorrerTramos([p("a", 0, 0, "09:15"), p("b", 0, 0, undefined, "10:00")], [{ min: 20, km: 8 }, { min: 10, km: 4 }, { min: 15, km: 6 }], 540);
+    expect(r.paradas.map((x) => aHora(x.llega))).toEqual(["09:20", "10:00"]);
+    expect(r.paradas[0].tarde).toBe(true);
+    expect(Math.round(r.paradas[1].espera)).toBe(18);
+    expect(r.km).toBe(18);
+    expect(aHora(r.regreso)).toBe("10:27");
   });
 });

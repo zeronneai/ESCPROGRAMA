@@ -59,6 +59,29 @@ export function recorrer(base: Punto, orden: Parada[], salida: number): Ruta {
   return { paradas, km: total + vuelta, regreso: t + (vuelta / KMH) * 60, tarde };
 }
 
+/**
+ * Igual que `recorrer`, pero con los tiempos y distancias reales de cada tramo (Google Maps):
+ * tramos[i] es el trayecto para llegar a la parada i; el ultimo es el regreso a la base.
+ */
+export function recorrerTramos(orden: Parada[], tramos: { min: number; km: number }[], salida: number): Ruta {
+  let t = salida;
+  let total = 0;
+  let tarde = 0;
+  const paradas: ParadaRuta[] = orden.map((p, i) => {
+    const tr = tramos[i] ?? { min: 0, km: 0 };
+    total += tr.km;
+    t += tr.min;
+    const espera = p.desde != null && t < p.desde ? p.desde - t : 0;
+    const llega = t + espera;
+    const esTarde = p.hasta != null && llega > p.hasta;
+    if (esTarde) tarde += 1;
+    t = llega + MIN_DESCARGA;
+    return { id: p.id, llega, sale: t, espera, tarde: esTarde, km: tr.km };
+  });
+  const vuelta = tramos[orden.length] ?? { min: 0, km: 0 };
+  return { paradas, km: total + (orden.length ? vuelta.km : 0), regreso: t + (orden.length ? vuelta.min : 0), tarde };
+}
+
 /** Menor es mejor: primero que nadie llegue tarde, luego el tiempo total (con esperas); en empate, entregar antes. */
 const costo = (r: Ruta, salida: number) => r.tarde * 100000 + (r.regreso - salida) + r.paradas.reduce((a, p) => a + (p.llega - salida), 0) * 0.001;
 

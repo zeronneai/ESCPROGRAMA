@@ -69,3 +69,81 @@ export async function ubicarDireccionAction(direccion: string): Promise<Ubicacio
   }
   return null;
 }
+
+export type RutaCalle = {
+  /** Orden de las paradas (indices de las que se mandaron). */
+  orden: number[];
+  /** Tramo para llegar a cada parada, en ese orden; el ultimo es el regreso a la base. */
+  tramos: { min: number; km: number }[];
+  /** Linea de la ruta por las calles. */
+  linea: { lat: number; lng: number }[];
+} | null;
+
+function decodificar(enc: string): { lat: number; lng: number }[] {
+  const out: { lat: number; lng: number }[] = [];
+  let i = 0, lat = 0, lng = 0;
+  while (i < enc.length) {
+    for (const eje of [0, 1]) {
+      let r = 0, s = 0, b: number;
+      do {
+        b = enc.charCodeAt(i++) - 63;
+        r |= (b & 0x1f) << s;
+        s += 5;
+      } while (b >= 0x20 && i < enc.length);
+      const d = r & 1 ? ~(r >> 1) : r >> 1;
+      if (eje === 0) lat += d;
+      else lng += d;
+    }
+    out.push({ lat: lat / 1e5, lng: lng / 1e5 });
+  }
+  return out;
+}
+
+/**
+ * Demo de Entrega de material (solo comprador): ruta de un camion por las calles con Google Maps (Routes API).
+ * Sale de la base, pasa por las paradas y regresa. Con `optimizar` Google elige el mejor orden; si no,
+ * respeta el orden que se le manda (cuando hay clientes con horario). Regresa null si no hay clave o falla:
+ * el demo sigue con los tiempos estimados. Una llamada por camion (no por pareja de puntos).
+ */
+export async function rutaCalleAction(base: { lat: number; lng: number }, paradas: { lat: number; lng: number }[], optimizar: boolean, salida: string): Promise<RutaCalle> {
+  const u = await requireUser();
+  if (u.rol !== "comprador") return null;
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  const ok = (p: { lat: number; lng: number }) => Number.isFinite(p?.lat) && Number.isFinite(p?.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+  if (!key || !ok(base) || !paradas.length || paradas.length > 25 || !paradas.every(ok)) return null;
+  const punto = (p: { lat: number; lng: number }) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+  // Hora de salida de hoy en Chihuahua (UTC-6). Google solo acepta horas futuras: si ya paso, usa el trafico de ahorita.
+  const hoy = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10);
+  const sale = /^\d{2}:\d{2}$/.test(salida) ? new Date(`${hoy}T${salida}:00-06:00`) : null;
+  const body: Record<string, unknown> = {
+    origin: punto(base), destination: punto(base), intermediates: paradas.map(punto),
+    travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE", languageCode: "es-MX", units: "METRIC",
+    ...(optimizar && paradas.length > 1 ? { optimizeWaypointOrder: true } : {}),
+    ...(sale && sale.getTime() > Date.now() + 60_000 ? { departureTime: sale.toISOString() } : {}),
+  };
+  try {
+    const r = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(9000),
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "routes.legs.duration,routes.legs.distanceMeters,routes.polyline.encodedPolyline,routes.optimizedIntermediateWaypointIndex" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) {
+      console.error("rutaCalle", r.status, (await r.text()).slice(0, 300));
+      return null;
+    }
+    const d = (await r.json()) as { routes?: { legs?: { duration?: string; distanceMeters?: number }[]; polyline?: { encodedPolyline?: string }; optimizedIntermediateWaypointIndex?: number[] }[] };
+    const ruta = d.routes?.[0];
+    if (!ruta?.legs || ruta.legs.length !== paradas.length + 1) return null;
+    const idx = ruta.optimizedIntermediateWaypointIndex;
+    const orden = optimizar && idx && idx.length === paradas.length && idx.every((i) => i >= 0 && i < paradas.length) ? idx : paradas.map((_, i) => i);
+    let linea = ruta.polyline?.encodedPolyline ? decodificar(ruta.polyline.encodedPolyline) : [];
+    if (linea.length > 900) {
+      const paso = Math.ceil(linea.length / 900);
+      linea = linea.filter((_, i) => i % paso === 0 || i === linea.length - 1);
+    }
+    return { orden, tramos: ruta.legs.map((l) => ({ min: Number(String(l.duration ?? "0s").replace("s", "")) / 60, km: (l.distanceMeters ?? 0) / 1000 })), linea };
+  } catch (e) {
+    console.error("rutaCalle", e);
+    return null;
+  }
+}

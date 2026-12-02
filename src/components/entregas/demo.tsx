@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ubicarDireccionAction } from "@/actions/demo-entregas";
+import { rutaCalleAction, ubicarDireccionAction, type RutaCalle } from "@/actions/demo-entregas";
 import { Mapa, type Marca, type Trazo } from "@/components/entregas/mapa";
 import { toast } from "@/components/feedback-global";
 import { Button, Card, Input, StatCard } from "@/components/ui";
 import type { FacturaLeida } from "@/lib/factura-lector";
 import { leerFacturaPdf } from "@/lib/pdf-cliente";
-import { aHora, aMin, armarRutas, MIN_DESCARGA, type Parada } from "@/lib/rutas";
+import { aHora, aMin, armarRutas, MIN_DESCARGA, recorrerTramos, type Parada } from "@/lib/rutas";
 
 type Tipo = "pronto" | "despues" | "cliente" | "vendedor";
 const TIPOS: { id: Tipo; titulo: string; texto: string; icono: string }[] = [
@@ -83,6 +83,9 @@ export function EntregasDemo() {
   const [base, setBase] = useState(BASE0);
   const [pick, setPick] = useState<{ que: "base" } | { que: "fac"; id: string } | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
+  // Rutas por calle de Google Maps ya consultadas (null = sin clave o fallo: se usan los tiempos estimados).
+  const [calle, setCalle] = useState<Record<string, RutaCalle>>({});
+  const pedidas = useRef(new Set<string>());
 
   // El punto de salida se afina con el mapa (si lo encuentra).
   useEffect(() => {
@@ -110,7 +113,7 @@ export function EntregasDemo() {
   const candidatas = pronto.filter((f) => f.estado === "espera");
   const elegidas = candidatas.filter((f) => f.va && f.lat != null && f.lng != null);
   const salidaMin = aMin(salida) ?? 540;
-  const rutas = useMemo(() => {
+  const rutasEst = useMemo(() => {
     const paradas: Parada[] = elegidas.map((f) => ({ id: f.id, lat: f.lat!, lng: f.lng!, desde: aMin(f.restr?.desde), hasta: aMin(f.restr?.hasta) }));
     // Si ya salio un camion de esta vuelta, lo que queda es del otro.
     const quedan = ([1, 2] as const).filter((k) => k <= camiones && !salieron.includes(k));
@@ -119,6 +122,36 @@ export function EntregasDemo() {
     return r.map((x, i) => ({ ...x, camion: quedan[i] }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(elegidas.map((f) => [f.id, f.lat, f.lng, f.restr?.desde, f.restr?.hasta])), camiones, salidaMin, base.lat, base.lng, JSON.stringify(fijo), salieron.join()]);
+  // Con Google Maps: tiempos reales por calle (con trafico) y la linea por las calles. Si en ese camion nadie
+  // tiene horario, Google elige el orden; si alguien lo tiene, se respeta el orden que cuida los horarios.
+  const llave = (r: { orden: Parada[] }) => {
+    const libre = r.orden.every((p) => p.desde == null && p.hasta == null);
+    const ps = libre ? r.orden.slice().sort((a, b) => a.id.localeCompare(b.id)) : r.orden;
+    return { libre, ps, k: `${base.lat.toFixed(5)},${base.lng.toFixed(5)}|${salida}|${libre ? "o" : "f"}|${ps.map((p) => `${p.id}:${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(";")}` };
+  };
+  const rutasBase = rutasEst;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const r of rutasBase) {
+        if (!r.orden.length) continue;
+        const { libre, ps, k } = llave(r);
+        if (pedidas.current.has(k)) continue;
+        pedidas.current.add(k);
+        rutaCalleAction(base, ps.map((p) => ({ lat: p.lat, lng: p.lng })), libre, salida).then((res) => setCalle((c) => ({ ...c, [k]: res }))).catch(() => setCalle((c) => ({ ...c, [k]: null })));
+      }
+    }, 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rutasBase]);
+  const rutas = rutasBase.map((r) => {
+    if (!r.orden.length) return { ...r, linea: null as { lat: number; lng: number }[] | null, google: false };
+    const { ps, k } = llave(r);
+    const g = calle[k];
+    if (!g) return { ...r, linea: null, google: false };
+    const orden = g.orden.map((i) => ps[i]);
+    return { camion: r.camion, orden, ruta: recorrerTramos(orden, g.tramos, salidaMin), linea: g.linea.length > 1 ? g.linea : null, google: true };
+  });
+  const conGoogle = rutas.some((r) => r.google);
   const porId = new Map(facs.map((f) => [f.id, f]));
   const paradaDe = new Map<string, { camion: number; n: number; llega: number; tarde: boolean; espera: number }>();
   rutas.forEach((r) => r.ruta.paradas.forEach((p, i) => paradaDe.set(p.id, { camion: r.camion, n: i + 1, llega: p.llega, tarde: p.tarde, espera: p.espera })));
@@ -155,7 +188,7 @@ export function EntregasDemo() {
       };
     }),
   ];
-  const trazos: Trazo[] = rutas.filter((r) => r.orden.length).map((r) => ({ color: COLOR[r.camion as 1 | 2], puntos: [base, ...r.orden.map((p) => ({ lat: p.lat, lng: p.lng })), base] }));
+  const trazos: Trazo[] = rutas.filter((r) => r.orden.length).map((r) => ({ color: COLOR[r.camion as 1 | 2], puntos: r.linea ?? [base, ...r.orden.map((p) => ({ lat: p.lat, lng: p.lng })), base] }));
 
   const cuenta = (t: Tipo) => facs.filter((f) => f.tipo === t && f.estado !== "entregada").length;
 
@@ -274,7 +307,7 @@ export function EntregasDemo() {
                     {rutas.map((r) => (
                       <Card key={r.camion} className="space-y-2 p-3" style={{ borderColor: COLOR[r.camion as 1 | 2] }}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-bold" style={{ color: COLOR[r.camion as 1 | 2] }}>Camión {r.camion} · ruta sugerida</p>
+                          <p className="text-sm font-bold" style={{ color: COLOR[r.camion as 1 | 2] }}>Camión {r.camion} · ruta sugerida {r.orden.length > 0 && <span className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.google ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"}`}>{r.google ? "Google Maps · con tráfico" : "tiempos estimados"}</span>}</p>
                           {r.orden.length > 0 && <span className="text-xs text-slate-500">{r.orden.length} parada(s) · {r.ruta.km.toFixed(1)} km · regresa {aHora(r.ruta.regreso)}</span>}
                         </div>
                         {r.orden.length === 0 ? <p className="text-xs text-slate-500">Sin paradas.</p> : (
@@ -301,7 +334,7 @@ export function EntregasDemo() {
                     ))}
                   </div>
                   {salieron.length > 0 && <p className="text-xs text-green-700">En reparto: camión {salieron.join(" y ")} de la ruta {rutaNum}.</p>}
-                  <p className="text-[11px] text-slate-500">La ruta se calcula sola: sale de almacén, pasa primero por quien cierra más temprano y cuenta {MIN_DESCARGA} min de descarga por cliente. En el demo los tiempos son estimados (línea recta y velocidad de ciudad); con Google Maps serían por calle y con tráfico.</p>
+                  <p className="text-[11px] text-slate-500">La ruta se calcula sola: sale de almacén, pasa primero por quien cierra más temprano y cuenta {MIN_DESCARGA} min de descarga por cliente. {conGoogle ? "Los tiempos y la línea son de Google Maps, por calle y con tráfico." : "Sin Google Maps los tiempos son estimados (línea recta y velocidad de ciudad)."}</p>
                 </div>
               </div>
             </>
