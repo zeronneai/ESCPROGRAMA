@@ -16,7 +16,7 @@ const fieldErrors = (issues: z.core.$ZodIssue[]): Fields => Object.fromEntries(i
 export async function saveCustomerAction(
   id: string | null,
   input: CustomerInput,
-): Promise<Result<{ customer: CustomerRecord }> & { fields?: Fields }> {
+): Promise<Result<{ customer: CustomerRecord }> & { fields?: Fields; existente?: CustomerRecord }> {
   const u = await requireUser();
   const parsed = customerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, fields: fieldErrors(parsed.error.issues) };
@@ -27,7 +27,9 @@ export async function saveCustomerAction(
   const { data: found } = await supabase.rpc("buscar_clientes", { p_q: v.nombre, p_limit: 10 });
   const dup = ((found ?? []) as { id: string; nombre: string }[]).filter((c) => c.nombre.trim().toLowerCase() === v.nombre.toLowerCase());
   if (dup?.[0] && dup[0].id !== id) {
-    return { ok: false, error: `Ya existe un cliente llamado "${dup[0].nombre}". Búscalo en la lista.`, fields: { nombre: "Ya existe" } };
+    // Se regresa el que ya existe para que lo puedan usar con un click (antes solo decia "ya existe" y no lo mostraba).
+    const { data: ex } = await supabase.from("customers").select(COLS).eq("id", dup[0].id).maybeSingle();
+    return { ok: false, error: `"${dup[0].nombre}" ya está registrado.`, fields: { nombre: "Ya existe" }, existente: (ex as CustomerRecord | null) ?? undefined };
   }
 
   const q = id
@@ -90,7 +92,7 @@ export async function saveSucursalAction(
   parentId: string,
   id: string | null,
   input: SucursalInput,
-): Promise<Result<{ customer: CustomerRecord }> & { fields?: Fields }> {
+): Promise<Result<{ customer: CustomerRecord }> & { fields?: Fields; existente?: CustomerRecord }> {
   const u = await requireUser();
   if (!z.string().uuid().safeParse(parentId).success) return { ok: false, error: "Cliente inválido" };
   const parsed = sucursalSchema.safeParse(input);

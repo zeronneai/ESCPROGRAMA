@@ -60,6 +60,7 @@ export function CustomerForm({
   const [v, setV] = useState<Form>(() => toForm(customer, initialName, initialKind));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [existente, setExistente] = useState<CustomerRecord | null>(null);
   const [pending, start] = useTransition();
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setV((s) => ({ ...s, [k]: e.target.value }));
@@ -105,6 +106,7 @@ export function CustomerForm({
       if (!r.ok) {
         setError(r.error);
         setErrors(("fields" in r && r.fields) || {});
+        setExistente(("existente" in r && r.existente) || null);
         return;
       }
       onSaved(r.customer);
@@ -114,7 +116,15 @@ export function CustomerForm({
   return (
     <div className="space-y-4">
     <form onSubmit={submit} className="space-y-3" noValidate>
-      {error && <Alert tone="error">{error}</Alert>}
+      {error && existente ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-brand-300 bg-brand-50 px-3 py-3 text-sm text-brand-950">
+          <span className="min-w-0 flex-1">
+            <b>{existente.nombre}</b> ya está registrado{existente.tipo === "prospecto" ? " como prospecto" : " como cliente"}
+            {existente.contacto_nombre ? ` · ${existente.contacto_nombre}` : ""}. No hace falta darlo de alta otra vez.
+          </span>
+          <Button type="button" onClick={() => onSaved(existente)}>Usar este</Button>
+        </div>
+      ) : error ? <Alert tone="error">{error}</Alert> : null}
       <label
         onDragOver={(e) => { e.preventDefault(); setArrastra(true); }}
         onDragLeave={() => setArrastra(false)}
