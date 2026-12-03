@@ -2,8 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { buscarFacturasAction, tomarPagoAction, ventaAnteriorAction, type FacturaBuscada } from "@/actions/conciliaciones";
-import { comisionesVentaAction } from "@/actions/ventas";
+import { buscarFacturasAction, identificarPagoAction, tomarPagoAction, type FacturaBuscada } from "@/actions/conciliaciones";
 import { toast } from "@/components/feedback-global";
 import { FacturaForm } from "@/components/almacen/factura-form";
 import { Button } from "@/components/ui";
@@ -23,7 +22,6 @@ const filaVacia = (folio = ""): Fila => ({ folio, tipo: "", total: "", fecha: ""
 const normF = (f: string) => f.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovConc; onClose: () => void; today?: string; almacen?: boolean }) {
-  const router = useRouter();
   const [pend, start] = useTransition();
   const [filas, setFilas] = useState<Fila[]>([filaVacia()]);
   const [buscando, setBuscando] = useState(false);
@@ -111,17 +109,15 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
   const tomar = () =>
     start(async () => {
       if (!listas) return toast("Primero revisa las facturas nuevas", "error");
-      // Las de antes de noviembre se registran en la bitacora con su folio y total.
-      for (const f of sinEncontrar.filter((x) => x.tipo === "anterior")) {
-        const r = await ventaAnteriorAction(f.folio, Number(f.total), mov.moneda === "USD" ? "USD" : "MXN", f.fecha);
-        if (!r.ok) return toast(r.error, "error");
-      }
-      // Primero la comision de las que se van a marcar pagadas.
-      for (const f of porCobrar) {
-        const r = await comisionesVentaAction(f.venta_id!, f.filas.map(payloadDe));
-        if (!r.ok) return toast(`${f.folio}: ${r.error}`, "error");
-      }
-      const r = await tomarPagoAction(mov.id, folios, undefined, [...vigentes.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio), ...sinEncontrar.filter(esAbono).map((f) => f.folio.trim().toUpperCase())]);
+      // Todo en un solo envio: facturas de antes de noviembre, comisiones y el pago.
+      const r = await identificarPagoAction({
+        movId: mov.id,
+        folios,
+        parciales: [...vigentes.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio), ...sinEncontrar.filter(esAbono).map((f) => f.folio.trim().toUpperCase())],
+        anteriores: sinEncontrar.filter((x, k, l) => x.tipo === "anterior" && l.findIndex((y) => normF(y.folio) === normF(x.folio)) === k).map((f) => ({ folio: f.folio.trim().toUpperCase(), total: Number(f.total), fecha: f.fecha })),
+        moneda: mov.moneda === "USD" ? "USD" : "MXN",
+        comisiones: porCobrar.map((f) => ({ ventaId: f.venta_id!, folio: f.folio, lineas: f.filas.map(payloadDe) })),
+      });
       if (!r.ok) return toast(r.error, "error");
       const pagadas = r.resultado.filter((x) => x.estado === "pagada").length;
       const pendientes = r.resultado.filter((x) => x.estado === "pendiente").length;
@@ -130,8 +126,8 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
         [pagadas && `${pagadas} factura(s) quedaron pagadas`, parciales && `${parciales} abono(s) parcial(es) ligado(s)`, pendientes && `${pendientes} quedan apartadas hasta que subas su PDF`].filter(Boolean).join(" · ") || "Pago tomado",
         "success",
       );
+      // La respuesta del envio ya trae la pagina actualizada: no hace falta otra recarga.
       onClose();
-      router.refresh();
     });
 
   return (

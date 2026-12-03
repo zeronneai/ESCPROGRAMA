@@ -248,6 +248,53 @@ export async function ventaAnteriorAction(folio: string, total: number, moneda: 
   return { ok: true, id: String(data) };
 }
 
+const comisionLinea = z.object({
+  id: z.string().uuid(),
+  importe: z.union([z.null(), z.coerce.number().min(0, "Importe inválido").max(999_999_999)]),
+  comision_pct: z.union([z.null(), z.coerce.number().min(0, "El % va de 0 a 100").max(100, "El % va de 0 a 100")]),
+  envio: z.coerce.number().min(0, "Envío inválido").max(999_999_999).optional(),
+});
+const identificarSchema = z.object({
+  movId: z.string().uuid("Pago inválido"),
+  folios: z.array(z.string().trim().min(1).max(40)).min(1, "Escribe el folio de la factura").max(30),
+  parciales: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+  anteriores: z.array(z.object({ folio: z.string().trim().min(2, "Pon el folio").max(40), total: z.number().positive().max(999_999_999), fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })).max(30).default([]),
+  moneda: z.enum(["MXN", "USD"]).default("MXN"),
+  comisiones: z.array(z.object({ ventaId: z.string().uuid(), folio: z.string().max(40), lineas: z.array(comisionLinea).max(200) })).max(30).default([]),
+});
+
+/**
+ * Identificar un pago en UN solo envio: registra las facturas de antes de noviembre, guarda la comision de las
+ * que quedan pagadas y liga el pago. Antes eran varias llamadas en fila (y cada una recargaba la pagina), por eso
+ * tardaba mucho cuando eran varias facturas.
+ */
+export async function identificarPagoAction(input: unknown): Promise<Result<{ resultado: { folio: string; estado: string; tardio?: boolean }[] }>> {
+  await requireUser();
+  const p = identificarSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos inválidos" };
+  const d = p.data;
+  for (const a of d.anteriores) {
+    if (a.fecha >= "2026-11-01") return { ok: false, error: `${a.folio}: la fecha es de noviembre o después; esa factura se sube con su PDF.` };
+  }
+  const supabase = await createClient();
+  // 1) Facturas de antes de noviembre (todas a la vez).
+  const ants = await Promise.all(d.anteriores.map((a) => supabase.rpc("venta_anterior_crear", { p_folio: a.folio, p_total: a.total, p_moneda: d.moneda, p_fecha: a.fecha }).then((r) => ({ a, error: r.error }))));
+  const malA = ants.find((x) => x.error);
+  if (malA?.error) return { ok: false, error: /venta_anterior_crear/.test(malA.error.message) ? "Falta correr la actualización 0108 en la base." : `${malA.a.folio}: ${friendlyError(malA.error.message)}` };
+  // 2) Comision de las que se van a marcar pagadas (todas a la vez).
+  const coms = await Promise.all(d.comisiones.map((c) => supabase.rpc("venta_comisiones", { p_venta: c.ventaId, p_lineas: c.lineas }).then((r) => ({ c, error: r.error }))));
+  const malC = coms.find((x) => x.error);
+  if (malC?.error) return { ok: false, error: `${malC.c.folio}: ${friendlyError(malC.error.message)}` };
+  // 3) Ligar el pago.
+  const args: Record<string, unknown> = { p_mov: d.movId, p_folios: d.folios };
+  if (d.parciales.length) args.p_parciales = d.parciales;
+  const { data, error } = await supabase.rpc("conciliacion_tomar", args);
+  if (error) return { ok: false, error: d.parciales.length && /p_parciales|function/i.test(error.message) ? "Falta correr la actualización 0105 en la base." : msg(error.message) };
+  revalidar();
+  if (d.comisiones.length) revalidatePath("/ventas/comisiones");
+  return { ok: true, resultado: (data ?? []) as { folio: string; estado: string; tardio?: boolean }[] };
+}
+
 /** Jefa de ventas o gerente: avisar a que vendedor es un pago (null = quitar el aviso). */
 export async function asignarPagoAction(movId: string, vendedorId: string | null): Promise<Result> {
   await requireUser();
