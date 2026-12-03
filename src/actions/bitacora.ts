@@ -29,11 +29,31 @@ export async function createBitacoraAction(
   const parsed = bitacoraSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const supabase = await createClient();
-  const { data, error } = await supabase
+  // Si al dar de alta el prospecto ya se le creo su renglon (vacio), se llena ese en vez de duplicarlo.
+  const { data: vacio } = await supabase
     .from("bitacora")
-    .insert({ ...parsed.data, customer_id: customerId, vendedor_id: u.id, created_by: u.id })
     .select("id")
-    .single();
+    .eq("customer_id", customerId)
+    .eq("vendedor_id", u.id)
+    .eq("resultado", "abierta")
+    .is("archived_at", null)
+    .is("necesidad", null)
+    .is("comentarios", null)
+    .is("fecha_catalogo", null)
+    .is("fecha_muestra", null)
+    .is("fecha_cotizacion", null)
+    .is("fecha_pedido", null)
+    .gte("created_at", new Date(Date.now() - 2 * 86400_000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data, error } = vacio
+    ? await supabase.from("bitacora").update({ ...parsed.data }).eq("id", vacio.id).select("id").single()
+    : await supabase
+        .from("bitacora")
+        .insert({ ...parsed.data, customer_id: customerId, vendedor_id: u.id, created_by: u.id })
+        .select("id")
+        .single();
   if (error) return { ok: false, error: friendlyError(error.message) };
   const arts = articulos.filter((a) => uuid.safeParse(a.articulo_id).success).slice(0, 50);
   if (arts.length) {

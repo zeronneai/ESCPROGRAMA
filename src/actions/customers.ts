@@ -37,6 +37,14 @@ export async function saveCustomerAction(
     : supabase.from("customers").insert({ ...v, created_by: u.id }).select(COLS).single();
   const { data, error } = await q;
   if (error) return { ok: false, error: friendlyError(error.message) };
+  // Un vendedor que da de alta un PROSPECTO lo ve de inmediato en su Prospeccion (En proceso). Antes solo
+  // quedaba en la base general y, si no terminaba de guardar la bitacora, "desaparecia".
+  if (!id && v.tipo === "prospecto" && (u.rol === "vendedor" || u.rol === "jefe_ventas")) {
+    const c = data as CustomerRecord;
+    await supabase.from("bitacora").insert({ customer_id: c.id, vendedor_id: u.id, created_by: u.id, origen: "vendedor" });
+    revalidatePath("/vendedor/bitacora");
+    revalidatePath("/ventas", "layout");
+  }
   revalidatePath("/vendedor/clientes");
   revalidatePath("/comprador/clientes");
   revalidatePath("/ventas/clientes");
