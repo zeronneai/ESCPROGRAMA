@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { buscarFacturasAction, tomarPagoAction, ventaAnteriorAction, type FacturaBuscada } from "@/actions/conciliaciones";
 import { comisionesVentaAction } from "@/actions/ventas";
 import { toast } from "@/components/feedback-global";
@@ -32,46 +32,85 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
   const [subirPara, setSubirPara] = useState<number | null>(null);
 
   const folios = [...new Set(filas.map((f) => f.folio.trim().toUpperCase()).filter(Boolean))];
+  // Las facturas ya revisadas se quedan (con lo que el vendedor ya capturo) aunque agregue o cambie otra:
+  // solo se busca la nueva. Asi la pantalla no se "brinca" hasta arriba cada vez que agregan una factura.
+  const vigentes = (facturas ?? []).filter((x) => folios.some((f) => normF(f) === normF(x.folio)));
+  const porBuscar = folios.filter((f) => !vigentes.some((x) => normF(x.folio) === normF(f)));
+  const listas = folios.length > 0 && porBuscar.length === 0;
   const cambiar = (i: number, cambio: Partial<Fila>) => {
     setFilas((x) => x.map((f, j) => (j === i ? { ...f, ...cambio } : f)));
-    if (cambio.folio !== undefined) setFacturas(null);
   };
-  const revisar = async (lista = folios) => {
-    if (!lista.length) return toast("Escribe el folio de la factura que paga este abono", "error");
+  const revisar = async (lista = porBuscar) => {
+    if (!folios.length) return toast("Escribe el folio de la factura que paga este abono", "error");
+    if (!lista.length) return;
     setBuscando(true);
     const r = await buscarFacturasAction(lista);
     setBuscando(false);
     if (!r.ok) return toast(r.error, "error");
-    // Si el abono no alcanza para lo que falta de la factura (con IVA), se sugiere "abono parcial".
-    const una = r.facturas.length === 1;
-    setFacturas(r.facturas.map((f) => {
+    // Si el abono no alcanza para lo que falta de la factura (con IVA), se sugiere "abono parcial" (cuando es una sola).
+    const una = folios.length === 1;
+    const nuevas = r.facturas.map((f) => {
       const falta = f.monto != null ? f.monto * (1 - Math.min(f.cobrado, 100) / 100) : null;
       return { ...f, filas: f.lineas.map(filaDe), parcial: una && !!f.venta_id && !f.pagada && falta != null && mov.monto < falta - 1 };
+    });
+    setFacturas((x) => [...(x ?? []).filter((y) => !nuevas.some((n) => normF(n.folio) === normF(y.folio))), ...nuevas]);
+    // La pantalla se queda en la factura que se acaba de revisar (no regresa a la primera).
+    const idx = filas.findIndex((f) => lista.some((l) => normF(l) === normF(f.folio)));
+    if (idx >= 0) verFila.current = idx;
+  };
+  // Renglon al que hay que regresar la vista despues de que cambia el contenido (revisar, subir PDF).
+  const liRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const verFila = useRef<number | null>(null);
+  useEffect(() => {
+    if (verFila.current == null) return;
+    const i = verFila.current;
+    verFila.current = null;
+    // Espera a que se pinte lo nuevo (la comision de la factura) antes de acomodar la vista.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = liRefs.current[i];
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < 70 || r.top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start", behavior: "smooth" });
     }));
+  });
+  // Al agregar una factura: la pantalla se va a la nueva y el cursor queda listo para escribir el folio.
+  const filaRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const irA = useRef<number | null>(null);
+  useEffect(() => {
+    if (irA.current == null) return;
+    const el = filaRefs.current[irA.current];
+    irA.current = null;
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.focus({ preventScroll: true });
+  }, [filas.length]);
+  const otraFila = () => {
+    irA.current = filas.length;
+    setFilas((x) => [...x, filaVacia()]);
   };
   const agregar = (folio: string) => {
     if (folios.some((f) => normF(f) === normF(folio))) return;
     setFilas((x) => {
       const vacia = x.findIndex((f) => !f.folio.trim());
+      if (vacia < 0) irA.current = x.length;
       return vacia >= 0 ? x.map((f, j) => (j === vacia ? { ...f, folio } : f)) : [...x, filaVacia(folio)];
     });
-    setFacturas(null);
   };
-  const deFila = (f: Fila) => facturas?.find((x) => normF(x.folio) === normF(f.folio));
-  const porCobrar = (facturas ?? []).filter((f) => f.venta_id && !f.pagada && !f.parcial && !f.anterior);
+  const deFila = (f: Fila) => vigentes.find((x) => normF(x.folio) === normF(f.folio));
+  const porCobrar = vigentes.filter((f) => f.venta_id && !f.pagada && !f.parcial && !f.anterior);
   const incompletas: { folio: string; x: FilaCom | null }[] = porCobrar.flatMap((f): { folio: string; x: FilaCom | null }[] => (f.filas.length ? f.filas.filter((x) => !completa(x)).map((x) => ({ folio: f.folio, x })) : [{ folio: f.folio, x: null }]));
   const faltaComision = incompletas.length > 0;
-  const sinEncontrar = filas.filter((f) => f.folio.trim() && facturas && !deFila(f)?.venta_id);
+  const sinEncontrar = filas.filter((f) => f.folio.trim() && deFila(f) && !deFila(f)?.venta_id);
   const faltaTipo = sinEncontrar.filter((f) => !f.tipo);
   const faltaTotal = sinEncontrar.filter((f) => f.tipo === "anterior" && !(Number(f.total) > 0));
   const faltaFecha = sinEncontrar.filter((f) => f.tipo === "anterior" && !(f.fecha && f.fecha < "2026-11-01"));
   // Factura de antes de noviembre que este pago no cubre completa: es un abono (se puede quitar la palomita).
-  const esAbono = (f: Fila) => f.tipo === "anterior" && (f.abono ?? (Number(f.total) > mov.monto + 1 && sinEncontrar.length === 1 && (facturas ?? []).filter((x) => x.venta_id).length === 0));
+  const esAbono = (f: Fila) => f.tipo === "anterior" && (f.abono ?? (Number(f.total) > mov.monto + 1 && sinEncontrar.length === 1 && vigentes.filter((x) => x.venta_id).length === 0));
   // Suma con IVA: el total de las de la bitacora + el total neto de las anteriores.
-  const suma = (facturas ?? []).reduce((a, f) => a + (f.monto ?? 0), 0) + sinEncontrar.filter((f) => f.tipo === "anterior").reduce((a, f) => a + (Number(f.total) || 0), 0);
+  const suma = vigentes.reduce((a, f) => a + (f.monto ?? 0), 0) + sinEncontrar.filter((f) => f.tipo === "anterior").reduce((a, f) => a + (Number(f.total) || 0), 0);
   const tomar = () =>
     start(async () => {
-      if (!facturas) return;
+      if (!listas) return toast("Primero revisa las facturas nuevas", "error");
       // Las de antes de noviembre se registran en la bitacora con su folio y total.
       for (const f of sinEncontrar.filter((x) => x.tipo === "anterior")) {
         const r = await ventaAnteriorAction(f.folio, Number(f.total), mov.moneda === "USD" ? "USD" : "MXN", f.fecha);
@@ -82,7 +121,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
         const r = await comisionesVentaAction(f.venta_id!, f.filas.map(payloadDe));
         if (!r.ok) return toast(`${f.folio}: ${r.error}`, "error");
       }
-      const r = await tomarPagoAction(mov.id, folios, undefined, [...facturas.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio), ...sinEncontrar.filter(esAbono).map((f) => f.folio.trim().toUpperCase())]);
+      const r = await tomarPagoAction(mov.id, folios, undefined, [...vigentes.filter((f) => f.venta_id && !f.pagada && f.parcial).map((f) => f.folio), ...sinEncontrar.filter(esAbono).map((f) => f.folio.trim().toUpperCase())]);
       if (!r.ok) return toast(r.error, "error");
       const pagadas = r.resultado.filter((x) => x.estado === "pagada").length;
       const pendientes = r.resultado.filter((x) => x.estado === "pendiente").length;
@@ -117,20 +156,20 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
       <ol className="space-y-2">
         {filas.map((fila, i) => {
           const f = fila.folio.trim() ? deFila(fila) : undefined;
-          const noEsta = !!facturas && !!fila.folio.trim() && !f?.venta_id;
+          const noEsta = !!f && !!fila.folio.trim() && !f.venta_id;
           const k = facturas?.findIndex((x) => x === f) ?? -1;
           return (
-            <li key={i} className={`rounded-lg border bg-white p-2.5 ${noEsta ? "border-amber-300" : f?.venta_id ? (f.pagada ? "border-slate-200" : "border-green-300") : "border-slate-200"}`}>
+            <li key={i} ref={(el) => { liRefs.current[i] = el; }} className={`scroll-mt-20 rounded-lg border bg-white p-2.5 ${noEsta ? "border-amber-300" : f?.venta_id ? (f.pagada ? "border-slate-200" : "border-green-300") : "border-slate-200"}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="w-5 text-right text-xs font-semibold text-slate-400">{i + 1}.</span>
                 <input
                   value={fila.folio}
                   onChange={(e) => cambiar(i, { folio: e.target.value.toUpperCase() })}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); revisar(); } }}
+                  ref={(el) => { filaRefs.current[i] = el; }}
                   placeholder="Folio de la factura (ej. FP5736)"
                   aria-label={`Folio de la factura ${i + 1}`}
                   className="w-48 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm uppercase"
-                  autoFocus={i === filas.length - 1}
                 />
                 {f?.venta_id && (
                   <span className="text-sm">
@@ -138,7 +177,7 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                   </span>
                 )}
                 {filas.length > 1 && (
-                  <button type="button" onClick={() => { setFilas((x) => x.filter((_, j) => j !== i)); setFacturas(null); }} className="ml-auto rounded px-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700" aria-label="Quitar esta factura">✕</button>
+                  <button type="button" onClick={() => setFilas((x) => x.filter((_, j) => j !== i))} className="ml-auto rounded px-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700" aria-label="Quitar esta factura">✕</button>
                 )}
               </div>
 
@@ -194,10 +233,12 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
                             onGuardada={(_id, folio) => {
                               setSubirPara(null);
                               const nf = folio.trim().toUpperCase();
-                              const lista = filas.map((x, j) => (j === i ? nf : x.folio.trim().toUpperCase())).filter(Boolean);
                               cambiar(i, { folio: nf, tipo: "" });
                               toast(`Factura ${folio} registrada en tu bitácora. Revisa la comisión e identifica el pago.`, "success");
-                              void revisar([...new Set(lista)]);
+                              // Al cerrarse el formulario la pagina se encoge: se regresa la vista a esta factura.
+                              verFila.current = i;
+                              // Solo se busca la que se acaba de subir; las demas conservan lo que ya capturaron.
+                              void revisar([nf]);
                             }}
                           />
                           <button type="button" onClick={() => setSubirPara(null)} className="mt-1 text-xs text-slate-500 underline">Cerrar</button>
@@ -244,13 +285,13 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
       </ol>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setFilas((x) => [...x, filaVacia()])} className="rounded-lg border border-dashed border-brand-400 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">+ Agregar otra factura</button>
-        {!facturas && <Button type="button" variant="secondary" onClick={() => revisar()} loading={buscando} disabled={!folios.length}>Revisar facturas</Button>}
+        <button type="button" onClick={otraFila} className="rounded-lg border border-dashed border-brand-400 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50">+ Agregar otra factura</button>
+        {porBuscar.length > 0 && <Button type="button" variant="secondary" onClick={() => revisar()} loading={buscando}>{vigentes.length ? `Revisar ${porBuscar.length === 1 ? "la factura nueva" : `las ${porBuscar.length} facturas nuevas`}` : "Revisar facturas"}</Button>}
       </div>
 
-      {facturas && (
+      {listas && (
         <div className="space-y-2">
-          {suma > 0 && Math.abs(suma - mov.monto) >= 1 && !sinEncontrar.some(esAbono) && !facturas.some((f) => f.parcial) && (
+          {suma > 0 && Math.abs(suma - mov.monto) >= 1 && !sinEncontrar.some(esAbono) && !vigentes.some((f) => f.parcial) && (
             <p className="text-xs text-amber-800">Las facturas suman {money2(suma, mov.moneda)} con IVA y el abono es de {money2(mov.monto, mov.moneda)}. Revisa que estén todas.</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
