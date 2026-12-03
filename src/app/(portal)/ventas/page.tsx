@@ -5,6 +5,8 @@ import { requireSalesViewer } from "@/lib/auth/sales";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import { PERIODS, periodRange, summarizeSellers, totals, type Period, type SummaryBitacora, type SummaryVenta } from "@/lib/stats/sales-summary";
 import { createClient } from "@/lib/supabase/server";
+import { CarteraPorMes } from "@/components/ventas/cartera-por-mes";
+import { carteraPorMes, type VentaCartera } from "@/lib/stats/cartera-mes";
 import { conSubtotal, fmtMonedas } from "@/lib/ventas";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("es-MX")}`;
@@ -32,7 +34,7 @@ export default async function ResumenVentas({ searchParams }: { searchParams: Pr
     supabase.from("customers").select("convertido_por").gte("convertido_at", fromIso).lte("convertido_at", toIso).limit(5000),
     supabase.from("bitacora_eventos").select("created_by, created_at").gte("created_at", fromIso).lte("created_at", toIso).limit(20000),
     supabase.from("bitacora_articulos").select("articulo_id, articulos(clave, nombre), bitacora(archived_at)").limit(10000),
-    conSubtotal((x) => supabase.from("ventas").select(`id, vendedor_id, fecha, monto, moneda, pago, vence, porcentaje_cobrado, cancelada_at, request_id, created_at${x}`).eq("tipo", "venta").limit(20000)),
+    conSubtotal((x) => supabase.from("ventas").select(`id, vendedor_id, fecha, factura, monto, moneda, pago, vence, porcentaje_cobrado, cancelada_at, request_id, created_at, customers(nombre)${x}`).eq("tipo", "venta").limit(20000)),
     supabase.from("venta_lineas").select("articulo_id, descripcion, cantidad, articulos(clave), ventas(fecha, cancelada_at)").not("articulo_id", "is", null).limit(20000),
   ]);
   type Top = { nombre: string; clave: string; ventas: number; piezas: number; prospeccion: number };
@@ -68,6 +70,12 @@ export default async function ResumenVentas({ searchParams }: { searchParams: Pr
   const t = totals(visible);
   const sinBitacoraHoy = visible.filter((r) => r.activo && (!r.ultimaActividad || DateTime.fromISO(r.ultimaActividad).setZone(cfg.timezone).toISODate() !== now.toISODate()));
   const label = PERIODS.find((p) => p.id === periodo)!.label.toLowerCase();
+  // Cartera vencida por mes de vencimiento (al dia de hoy, ultimos 12 meses; no depende del periodo elegido).
+  const ventasCartera: VentaCartera[] = ((ventas.data ?? []) as unknown as (VentaCartera & { customers: { nombre: string } | null })[]).map((v) => ({ ...v, cliente: v.customers?.nombre ?? null }));
+  const hoy = now.toISODate()!;
+  const carteraMxn = carteraPorMes(ventasCartera, hoy, "MXN");
+  const carteraUsd = carteraPorMes(ventasCartera, hoy, "USD");
+  const nombresVend = Object.fromEntries((sellers.data ?? []).map((x) => [x.id, x.nombre]));
 
   return (
     <div className="space-y-5">
@@ -87,6 +95,8 @@ export default async function ResumenVentas({ searchParams }: { searchParams: Pr
         <StatCard label="De esos, ya compraron" value={t.nuevosCompraron} tone={t.nuevosCompraron ? "green" : "default"} hint={t.prospectosNuevos ? `${Math.round((t.nuevosCompraron / t.prospectosNuevos) * 100)}% de conversión` : undefined} />
         <StatCard label="Cartera vencida" value={fmtMonedas({ mxn: t.carteraVencida, usd: t.carteraVencidaUsd })} tone={t.carteraVencida > 0 || t.carteraVencidaUsd > 0 ? "red" : "default"} hint={t.porCobrar || t.porCobrarUsd ? `${fmtMonedas({ mxn: t.porCobrar, usd: t.porCobrarUsd })} por cobrar al corriente` : undefined} />
       </div>
+
+      {(carteraMxn.some((m) => m.total > 0) || carteraUsd.some((m) => m.total > 0)) && <CarteraPorMes mxn={carteraMxn} usd={carteraUsd} vendedores={nombresVend} />}
 
       {periodo !== "mes_anterior" && sinBitacoraHoy.length > 0 && (
         <Card className="border-amber-200 bg-amber-50 py-3 text-sm text-amber-900">
