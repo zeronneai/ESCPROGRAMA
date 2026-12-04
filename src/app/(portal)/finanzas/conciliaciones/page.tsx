@@ -42,7 +42,8 @@ export default async function Conciliaciones() {
       <PageHeader title="Conciliaciones" subtitle="Sube el estado de cuenta: los vendedores identifican sus pagos y sus facturas quedan pagadas con la fecha del abono." />
       {error && <Card className="border-amber-200 bg-amber-50 text-sm text-amber-900">Falta correr la actualización 0076 en la base.</Card>}
       {hoyCtas && !hoyCtas.error && !error && <CuentasDiarias cuentas={(hoyCtas.data ?? []) as CuentaHoy[]} finanzas={finanzas} />}
-      {finanzas && !error && <SubirConciliacion />}
+      {/* Con cuentas dadas de alta, cada estado de cuenta se sube desde el boton de su cuenta (el PDF nuevo de BBVA no trae el numero). */}
+      {finanzas && !error && !(hoyCtas && !hoyCtas.error && (hoyCtas.data ?? []).length > 0) && <SubirConciliacion />}
       {!error && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3"><p className="text-xs text-amber-800">Por identificar (en plazo)</p><p className="text-xl font-bold text-amber-900">{libres.length - vencidos.length}</p></div>

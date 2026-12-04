@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { agregarCuentaDiariaAction, quitarCuentaDiariaAction, sinAbonosHoyAction } from "@/actions/conciliaciones";
 import { toast } from "@/components/feedback-global";
+import { SubirConciliacion } from "@/components/finanzas/subir-conciliacion";
 import { Button } from "@/components/ui";
 import { EVENTO_CAMBIO } from "@/components/realtime-sync";
 import { cuentaTxt, HORA_LIMITE, type CuentaHoy } from "@/lib/estados-cuenta-diarios";
@@ -15,6 +16,7 @@ export function CuentasDiarias({ cuentas, finanzas }: { cuentas: CuentaHoy[]; fi
   const router = useRouter();
   const [pend, start] = useTransition();
   const [seguro, setSeguro] = useState<string | null>(null);
+  const [subirEn, setSubirEn] = useState<CuentaHoy | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [banco, setBanco] = useState("BBVA");
   const [cuenta, setCuenta] = useState("");
@@ -48,6 +50,7 @@ export function CuentasDiarias({ cuentas, finanzas }: { cuentas: CuentaHoy[]; fi
                 ) : (
                   <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700">Falta</span>
                 )}
+                {finanzas && <button type="button" onClick={() => setSubirEn(c)} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-brand-700">⬆ Subir estado de cuenta</button>}
                 {finanzas && !c.subido && habil && <button type="button" disabled={pend} className="text-slate-600 underline" onClick={() => run(() => sinAbonosHoyAction(c.id), "Marcada sin abonos hoy.")}>No tuvo abonos hoy</button>}
                 {finanzas && c.sin_abonos && <button type="button" disabled={pend} className="text-slate-500 underline" onClick={() => run(() => sinAbonosHoyAction(c.id, true))}>Deshacer</button>}
                 {finanzas && (seguro === c.id ? (
@@ -63,6 +66,14 @@ export function CuentasDiarias({ cuentas, finanzas }: { cuentas: CuentaHoy[]; fi
         </ul>
       ) : (
         <p className="text-sm text-slate-500">Todavía no hay cuentas. Agrega las cuentas del banco (o se agregan solas con los estados de cuenta ya subidos al correr la actualización).</p>
+      )}
+      {subirEn && (
+        <div className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-3 sm:items-center" onClick={() => setSubirEn(null)}>
+          <div className="relative w-full max-w-3xl rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => setSubirEn(null)} className="absolute right-3 top-3 z-10 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-bold text-slate-600 hover:bg-slate-200" aria-label="Cerrar">✕</button>
+            <SubirConciliacion cuentaFija={{ banco: subirEn.banco, cuenta: subirEn.cuenta, moneda: subirEn.moneda, nombre: subirEn.nombre }} onListo={() => setSubirEn(null)} />
+          </div>
+        </div>
       )}
       {finanzas && (abierto ? (
         <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
