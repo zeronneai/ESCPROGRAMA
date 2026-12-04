@@ -113,6 +113,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/ventas", label: "Ventas", icon: "chart", match: ["/ventas/vendedor", "/ventas/bitacora"] },
     { href: "/cotizaciones", label: "Cotizaciones", short: "Cotiz.", icon: "inbox" },
     { href: "/ventas/comisiones", label: "Comisiones", short: "Comisión", icon: "dollar" },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
     { href: "/metas", label: "Metas de venta (en vivo)", short: "Metas", icon: "target", secondary: true },
     { href: "/ventas/meta-prospeccion", label: "Configurar metas", short: "Config. metas", icon: "target", secondary: true },
     { href: "/pedidos-compras", label: "Pedir al comprador", short: "Pedir", icon: "cart", secondary: true },
@@ -132,7 +133,6 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/calidad/cambios", label: "Control de cambios", icon: "history", secondary: true },
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
-    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
   ],
   coordinador_iso: [
     { href: "/calidad", label: "Quejas y acciones correctivas", short: "Calidad", icon: "alert" },
@@ -186,6 +186,7 @@ const NAV: Record<Rol, NavItem[]> = {
   ceo: [
     { href: "/pagos", label: "Pagos a proveedores", short: "Pagos", icon: "dollar" },
     { href: "/ventas", label: "Ventas", icon: "chart", match: ["/ventas/vendedor", "/ventas/bitacora"] },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
     { href: "/ventas/comisiones", label: "Comisiones", icon: "dollar", secondary: true },
     { href: "/metas", label: "Metas de venta (en vivo)", short: "Metas", icon: "target", secondary: true },
     { href: "/ventas/meta-prospeccion", label: "Configurar metas", short: "Config. metas", icon: "target", secondary: true },
@@ -206,7 +207,6 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/calidad/cambios", label: "Control de cambios", icon: "history", secondary: true },
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
-    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
   ],
   supervisor_finanzas: [
     { href: "/finanzas/recepcion", label: "Recepción de facturas", short: "Facturas", icon: "inbox" },
