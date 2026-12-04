@@ -327,3 +327,23 @@ describe("plazo para identificar pagos", () => {
     expect(diasRestantes("2026-11-16T12:00:00Z", ahora)).toBeLessThanOrEqual(0);
   });
 });
+
+describe("estado de cuenta BBVA Empresas (formato nuevo dic 2026)", () => {
+  it("lee fecha, descripcion y monto de cada abono aunque los renglones vengan desordenados", async () => {
+    const { leerEstadoCuenta } = await import("@/lib/estado-cuenta");
+    const paginas = JSON.parse(readFileSync(new URL("./fixtures/bbva-empresas-movimientos.json", import.meta.url), "utf8"));
+    const r = leerEstadoCuenta(paginas);
+    expect(r.banco).toBe("BBVA");
+    expect(r.moneda).toBe("MXN");
+    expect(r.abonos).toHaveLength(20);
+    expect(r.abonos[0]).toEqual({ fecha: "2026-12-04", descripcion: "0000001SIGMA ALIMENT", referencia: null, monto: 40768.88, saldo: null });
+    expect(r.abonos.map((a) => a.monto)).toContain(116670.09);
+    expect(r.abonos.find((a) => a.monto === 16091.98)).toMatchObject({ fecha: "2026-12-03", descripcion: "DIC03 15:28 MEXICO C07" });
+    expect(r.abonos.find((a) => a.monto === 10886.6)?.descripcion).toBe("8730674FACTURA 11451 T");
+    expect(r.abonos.find((a) => a.monto === 904.8)?.descripcion).toBe("0011586Guantes T20");
+    expect(r.abonos[r.abonos.length - 1]).toMatchObject({ fecha: "2026-12-01", monto: 2917.86 });
+    expect(r.desde).toBe("2026-12-01");
+    expect(r.hasta).toBe("2026-12-04");
+    expect(r.totalAbonos).toBeCloseTo(371876.09, 2);
+  });
+});

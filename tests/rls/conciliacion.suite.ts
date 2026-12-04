@@ -35,6 +35,15 @@ export function conciliacionSuite() {
       // Volver a subir el mismo estado (con uno nuevo) no repite
       const r2 = (await q(aux, "select public.conciliacion_subir($1::jsonb) r", [estado([a1, a2, { ...a2, descripcion: a2.descripcion + "X" }])])).rows[0].r;
       expect(r2).toMatchObject({ nuevos: 1, repetidos: 2 });
+      // Formato nuevo de BBVA: sin numero de cuenta y con la descripcion recortada. Se compara por fecha y
+      // monto en la ultima cuenta de ese banco: no repite los que ya estaban y agrega solo el nuevo.
+      const r3 = (await q(aux, "select public.conciliacion_subir($1::jsonb) r", [JSON.stringify({ banco: "BBVA", cuenta: null, moneda: "MXN", abonos: [
+        { fecha: "2026-11-23", descripcion: "0000001RECORTADO", monto: 1160 },
+        { fecha: "2026-11-23", descripcion: "0000002RECORTADO", monto: 500 },
+        { fecha: "2026-11-23", descripcion: "0000003RECORTADO", monto: 500 },
+        { fecha: "2026-11-24", descripcion: "0000004NUEVO " + tag, monto: 777.77 },
+      ] })])).rows[0].r;
+      expect(r3).toMatchObject({ nuevos: 1, repetidos: 3, cuenta: "0152289" + tag.slice(0, 3) });
       expect((await q(w.seller1, "select count(*)::int n from public.notifications where user_id=$1 and tipo='conciliacion'", [w.ids.s1])).rows[0].n).toBeGreaterThanOrEqual(1);
 
       const m1 = (await q(w.seller1, "select id from public.conciliacion_movimientos where descripcion=$1", [a1.descripcion])).rows[0].id;

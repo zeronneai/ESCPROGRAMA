@@ -33,6 +33,22 @@ const estadoSchema = z.object({
   abonos: z.array(abono).min(1, "El estado de cuenta no trae abonos").max(5000),
 });
 
+/** Cuentas de banco que ya se han subido (para elegir cuando el PDF no trae el numero, como el formato nuevo de BBVA). */
+export async function cuentasConciliacionAction(): Promise<{ banco: string; cuenta: string; moneda: string }[]> {
+  await requireUser();
+  const supabase = await createClient();
+  const { data } = await supabase.from("conciliaciones").select("banco, cuenta, moneda, created_at").not("cuenta", "is", null).order("created_at", { ascending: false }).limit(300);
+  const vistos = new Set<string>();
+  const out: { banco: string; cuenta: string; moneda: string }[] = [];
+  for (const c of (data ?? []) as { banco: string; cuenta: string; moneda: string }[]) {
+    const k = `${c.banco}|${c.cuenta}|${c.moneda}`;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    out.push({ banco: c.banco, cuenta: c.cuenta, moneda: c.moneda });
+  }
+  return out;
+}
+
 /** Finanzas sube el estado de cuenta: el PDF (se guarda) y los abonos que ya se leyeron en el navegador. */
 export async function subirConciliacionAction(fd: FormData): Promise<Result<{ id: string; nuevos: number; repetidos: number }>> {
   await requireUser();

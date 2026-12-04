@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { subirConciliacionAction } from "@/actions/conciliaciones";
+import { useEffect, useState, useTransition } from "react";
+import { cuentasConciliacionAction, subirConciliacionAction } from "@/actions/conciliaciones";
 import { EVENTO_CAMBIO } from "@/components/realtime-sync";
 import { toast } from "@/components/feedback-global";
 import { Button, Card } from "@/components/ui";
@@ -21,6 +21,17 @@ export function SubirConciliacion() {
   const [leido, setLeido] = useState<EstadoCuentaLeido | null>(null);
   const [moneda, setMoneda] = useState<"MXN" | "USD">("MXN");
   const [error, setError] = useState<string | null>(null);
+  // Formato nuevo de BBVA: el PDF no trae el numero de cuenta; se elige de las que ya se conocen.
+  const [cuentas, setCuentas] = useState<{ banco: string; cuenta: string; moneda: string }[]>([]);
+  const [cuenta, setCuenta] = useState("");
+  useEffect(() => {
+    cuentasConciliacionAction().then(setCuentas).catch(() => undefined);
+  }, []);
+  const opciones = leido && !leido.cuenta ? cuentas.filter((c) => c.banco === leido.banco && c.moneda === moneda) : [];
+  useEffect(() => {
+    if (leido && !leido.cuenta) setCuenta((x) => (opciones.some((o) => o.cuenta === x) ? x : opciones[0]?.cuenta ?? ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leido, moneda, cuentas.length]);
 
   const elegir = async (f: File | null) => {
     setLeido(null);
@@ -44,7 +55,7 @@ export function SubirConciliacion() {
       if (!leido || !archivo) return;
       const fd = new FormData();
       fd.set("pdf", archivo);
-      fd.set("datos", JSON.stringify({ banco: leido.banco, cuenta: leido.cuenta, moneda, desde: leido.desde, hasta: leido.hasta, abonos: leido.abonos.map(({ fecha, descripcion, referencia, monto }) => ({ fecha, descripcion, referencia, monto })) }));
+      fd.set("datos", JSON.stringify({ banco: leido.banco, cuenta: leido.cuenta ?? (cuenta || null), moneda, desde: leido.desde, hasta: leido.hasta, abonos: leido.abonos.map(({ fecha, descripcion, referencia, monto }) => ({ fecha, descripcion, referencia, monto })) }));
       const r = await subirConciliacionAction(fd);
       if (!r.ok) return toast(r.error, "error");
       window.dispatchEvent(new CustomEvent(EVENTO_CAMBIO, { detail: "conciliaciones" }));
@@ -58,7 +69,7 @@ export function SubirConciliacion() {
     <Card className="space-y-4 p-4">
       <div>
         <p className="font-semibold text-slate-900">Subir estado de cuenta</p>
-        <p className="text-xs text-slate-500">PDF de BBVA o Banregio. Se toman solo los abonos (fecha, descripción y monto); los cargos no se guardan. Si subes otra vez un estado que ya tenía movimientos, no se repiten.</p>
+        <p className="text-xs text-slate-500">PDF de BBVA (el formato nuevo de BBVA Empresas o el anterior) o Banregio. Se toman solo los abonos (fecha, descripción y monto); los cargos no se guardan. Si subes otra vez movimientos que ya estaban (misma fecha y monto en esa cuenta), no se repiten: solo se agregan los nuevos.</p>
       </div>
       <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-slate-600 hover:border-brand-500">
         <input type="file" accept="application/pdf" className="hidden" onChange={(e) => elegir(e.target.files?.[0] ?? null)} />
@@ -75,7 +86,18 @@ export function SubirConciliacion() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
             <span><span className="text-slate-500">Banco:</span> <b>{leido.banco}</b></span>
-            <span><span className="text-slate-500">Cuenta:</span> <b>{leido.cuenta ?? "?"}</b></span>
+            {leido.cuenta ? (
+              <span><span className="text-slate-500">Cuenta:</span> <b>{leido.cuenta}</b></span>
+            ) : (
+              <label className="flex items-center gap-1.5">
+                <span className="text-slate-500">Cuenta:</span>
+                {opciones.length ? (
+                  <select value={cuenta} onChange={(e) => setCuenta(e.target.value)} className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm font-semibold">
+                    {opciones.map((o) => <option key={o.cuenta} value={o.cuenta}>···{o.cuenta.slice(-4)} ({o.cuenta})</option>)}
+                  </select>
+                ) : <b className="text-amber-700">sin número (el PDF no lo trae)</b>}
+              </label>
+            )}
             <span className="flex items-center gap-1.5">
               <span className="text-slate-500">Moneda:</span>
               {(["MXN", "USD"] as const).map((m) => (
@@ -88,10 +110,14 @@ export function SubirConciliacion() {
             <p className="rounded-lg border border-slate-200 px-3 py-2"><span className="block text-xs text-slate-500">Abonos</span><b>{leido.abonos.length}</b></p>
             <p className="rounded-lg border border-slate-200 px-3 py-2"><span className="block text-xs text-slate-500">Total abonos</span><b>{money2(leido.totalAbonos, moneda)}</b></p>
             <p className="rounded-lg border border-slate-200 px-3 py-2"><span className="block text-xs text-slate-500">Cargos (no se suben)</span><b>{leido.cargosIgnorados}</b></p>
-            <p className={`rounded-lg border px-3 py-2 ${leido.noCuadran ? "border-amber-300 bg-amber-50" : "border-green-200 bg-green-50"}`}>
-              <span className="block text-xs text-slate-500">Revisión con saldos</span>
-              <b>{leido.noCuadran ? `${leido.noCuadran} no cuadran` : "Todo cuadra ✓"}</b>
-            </p>
+            {leido.cuadran + leido.noCuadran > 0 ? (
+              <p className={`rounded-lg border px-3 py-2 ${leido.noCuadran ? "border-amber-300 bg-amber-50" : "border-green-200 bg-green-50"}`}>
+                <span className="block text-xs text-slate-500">Revisión con saldos</span>
+                <b>{leido.noCuadran ? `${leido.noCuadran} no cuadran` : "Todo cuadra ✓"}</b>
+              </p>
+            ) : (
+              <p className="rounded-lg border border-slate-200 px-3 py-2"><span className="block text-xs text-slate-500">Repetidos</span><b className="text-xs font-semibold">Los que ya estén (misma fecha y monto) no se suben otra vez</b></p>
+            )}
           </div>
           <div className="max-h-96 overflow-auto rounded-lg border border-slate-200">
             <table className="w-full text-sm">

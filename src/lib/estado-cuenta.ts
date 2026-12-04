@@ -48,7 +48,92 @@ function fechaIso(s: string, anioRef: number, mesRef: number): string | null {
   return null;
 }
 
+const MESES_CORTOS: Record<string, string> = { ene: "01", feb: "02", mar: "03", abr: "04", may: "05", jun: "06", jul: "07", ago: "08", sep: "09", oct: "10", nov: "11", dic: "12" };
+
+/**
+ * BBVA Empresas (formato nuevo, desde dic 2026): pantalla "Movimientos de la cuenta" impresa a PDF.
+ * Columnas: Fecha de operacion ("04 dic" y abajo "2026") | Concepto | Descripcion | Importe ("40,768.88 MXN").
+ * Como descripcion del pago se guarda el CONCEPTO (ahi viene quien paga o la factura); la columna "Descripcion"
+ * de BBVA solo dice el tipo (SPEI RECIBIDO...) y se ignora. Vienen recortados ("...") y no trae cuenta ni saldos. Los renglones de
+ * cada movimiento pueden salir en distinto orden, asi que se arman por bloques: un movimiento termina en su importe.
+ */
+function leerBbvaEmpresas(paginas: Pagina[]): EstadoCuentaLeido | null {
+  const filas = paginas.flat();
+  const iH = filas.findIndex((r) => r.some((c) => /Fecha de operaci/i.test(c.s)) && r.some((c) => /^Importe$/i.test(c.s)));
+  if (iH < 0) return null;
+  const h = filas[iH];
+  const xConcepto = h.find((c) => /^Concepto$/i.test(c.s))?.x ?? 200;
+  const xImporte = h.find((c) => /^Importe$/i.test(c.s))!.x;
+  const xDescripcion = h.find((c) => /^Descripci/i.test(c.s))?.x ?? xImporte;
+  const IMPORTE = /^(-?)\$?\s*([\d,]+\.\d{2})\s*(MXN|USD)?$/i;
+  const FECHA = /^(\d{1,2})\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)\.?$/i;
+  type B = { dia?: string; mes?: string; anio?: string; textos: string[]; monto?: number; cargo?: boolean; moneda?: string };
+  const movs: B[] = [];
+  let cur: B = { textos: [] };
+  const cerrar = () => {
+    if (cur.monto != null && cur.dia) movs.push(cur);
+    cur = { textos: [] };
+  };
+  for (const r of filas.slice(iH + 1)) {
+    const txt = r.map((c) => c.s).join(" ");
+    if (/^Ver m[aá]s$/i.test(txt) || /https?:\/\//.test(txt)) continue;
+    const fecha = r.find((c) => c.x < xConcepto - 5 && FECHA.test(c.s));
+    const anio = r.find((c) => c.x < xConcepto - 5 && /^\d{4}$/.test(c.s));
+    const textos = r.filter((c) => c.x >= xConcepto - 5 && c.x < xDescripcion - 5 && !IMPORTE.test(c.s));
+    const tipo = r.some((c) => c.x >= xDescripcion - 5 && c.x < xImporte - 40 && !IMPORTE.test(c.s));
+    const imp = r.find((c) => c.x >= xImporte - 60 && IMPORTE.test(c.s));
+    // Empieza otro movimiento cuando ya se tenia el importe del anterior y llega su fecha o su concepto.
+    if (cur.monto != null && (fecha || textos.length || tipo)) cerrar();
+    if (fecha) {
+      const m = fecha.s.match(FECHA)!;
+      cur.dia = m[1].padStart(2, "0");
+      cur.mes = MESES_CORTOS[m[2].toLowerCase()];
+    }
+    if (anio) cur.anio = anio.s;
+    if (textos.length) cur.textos.push(...textos.map((c) => c.s));
+    if (imp) {
+      const m = imp.s.match(IMPORTE)!;
+      cur.monto = Number(m[2].replace(/,/g, ""));
+      cur.cargo = m[1] === "-";
+      cur.moneda = (m[3] ?? "MXN").toUpperCase();
+    }
+  }
+  // El ultimo puede traer su año en el renglon de abajo.
+  cerrar();
+  if (!movs.length) return null;
+  const hoy = new Date();
+  const abonos: MovimientoLeido[] = [];
+  let cargos = 0;
+  for (const m of movs) {
+    if (m.cargo) {
+      cargos += 1;
+      continue;
+    }
+    if (!m.monto || m.monto <= 0) continue;
+    let anio = m.anio ? Number(m.anio) : hoy.getFullYear();
+    if (!m.anio && Number(m.mes) > hoy.getMonth() + 1) anio -= 1;
+    // El concepto tal cual lo muestra BBVA (sin los "..." del recorte).
+    const concepto = m.textos.map((t) => t.replace(/\s*(\.{3}|…)$/, "").trim()).filter(Boolean).join(" ");
+    abonos.push({ fecha: `${anio}-${m.mes}-${m.dia}`, descripcion: concepto, referencia: null, monto: m.monto, saldo: null });
+  }
+  const fechas = abonos.map((a) => a.fecha).sort();
+  return {
+    banco: "BBVA",
+    cuenta: null,
+    moneda: movs.some((m) => m.moneda === "USD") && !movs.some((m) => m.moneda === "MXN") ? "USD" : "MXN",
+    desde: fechas[0] ?? null,
+    hasta: fechas[fechas.length - 1] ?? null,
+    abonos,
+    cargosIgnorados: cargos,
+    totalAbonos: Math.round(abonos.reduce((a, m) => a + m.monto, 0) * 100) / 100,
+    cuadran: 0,
+    noCuadran: 0,
+  };
+}
+
 export function leerEstadoCuenta(paginas: Pagina[]): EstadoCuentaLeido {
+  const nuevo = leerBbvaEmpresas(paginas);
+  if (nuevo) return nuevo;
   const todo = paginas.flat().map((r) => r.map((c) => c.s).join(" ")).join("\n");
   // Por el encabezado (las descripciones pueden decir "BBVA MEXICO" en un estado de Banregio).
   const banco: EstadoCuentaLeido["banco"] = /BBVANet|Cuenta con \/ sin chequera/i.test(todo) ? "BBVA" : /CLABE:\s*058|BANREGIO|Detalle de Movimientos Cuenta de Cheques/i.test(todo) ? "Banregio" : /BBVA/i.test(todo) ? "BBVA" : "Otro";
