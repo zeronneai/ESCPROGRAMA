@@ -175,6 +175,62 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
     URL.revokeObjectURL(url);
   };
 
+  // Hoja para contar a mano: lo que se ve en pantalla (mismos filtros), por grupo y en orden alfabetico,
+  // con casillas en blanco para cada conteo. Sin la existencia del sistema (conteo a ciegas).
+  const [imp, setImp] = useState<{ clase: Clase | "todas"; letra: string; exist: boolean } | null>(null);
+  const letraDe = (n: string) => sinAcentos(n.trim()).charAt(0).toUpperCase();
+  const letras = useMemo(() => [...new Set(articulos.map((a) => letraDe(a.nombre)).filter((l) => /[A-Z0-9]/.test(l)))].sort(), [articulos]);
+  const paraImprimir = (o: { clase: Clase | "todas"; letra: string; exist: boolean }) =>
+    articulos.filter((a) => (o.clase === "todas" || a.clase === o.clase) && (!o.letra || letraDe(a.nombre) === o.letra) && (!o.exist || a.existencia == null || a.existencia > 0));
+  const imprimir = (o: { clase: Clase | "todas"; letra: string; exist: boolean }) => {
+    const gm = new Map<string, ArticuloAbc[]>();
+    for (const a of paraImprimir(o)) gm.set(a.grupo, [...(gm.get(a.grupo) ?? []), a]);
+    const grupos = [...gm.entries()];
+    const h = (t: unknown) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const n = Math.min(Math.max(ncols, 3), 6);
+    const titulo = [o.clase === "todas" ? "Todas las clases" : `Clase ${o.clase}`, o.letra && `Letra ${o.letra}`].filter(Boolean).join(" · ");
+    const filtros = o.exist ? "solo con existencia" : "incluye los que no tienen existencia";
+    const cols = 5 + n + 2;
+    const orden = [...grupos].sort(([x], [y]) => x.localeCompare(y, "es")).map(([g, arts]) => [g, [...arts].sort((x, y) => x.nombre.localeCompare(y.nombre, "es"))] as const);
+    const cuerpo = orden.map(([g, arts]) => `
+      <tr class="g"><td colspan="${cols}">${h(g)} <span>(${arts.length})</span></td></tr>
+      ${arts.map((a) => `<tr><td class="c">${h(a.clave)}</td><td>${h(a.nombre)}</td><td class="u">${h(a.um)}</td><td class="k k${a.clase}">${a.clase}</td>${"<td class=\"b\"></td>".repeat(n)}<td class="b t"></td><td class="o"></td></tr>`).join("")}`).join("");
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Hoja de conteo · ${h(titulo)}</title>
+      <style>
+        @page { size: letter landscape; margin: 10mm; }
+        body { font: 10px/1.25 Arial, sans-serif; color: #111; margin: 0; }
+        h1 { font-size: 16px; margin: 0 0 2px; }
+        .sub { font-size: 11px; color: #444; margin-bottom: 6px; }
+        .firma { display: flex; gap: 24px; font-size: 12px; margin: 4px 0 8px; }
+        .firma span { flex: 1; border-bottom: 1px solid #000; padding-bottom: 2px; }
+        table { width: 100%; border-collapse: collapse; }
+        thead { display: table-header-group; }
+        th { background: #e5e7eb; font-size: 10px; text-align: left; padding: 4px; border: 1px solid #999; }
+        td { border: 1px solid #999; padding: 3px 4px; vertical-align: middle; }
+        tr { page-break-inside: avoid; }
+        tr.g td { background: #f3f4f6; font-weight: bold; font-size: 11px; border-top: 2px solid #333; }
+        tr.g span { font-weight: normal; color: #555; }
+        .c { font-family: monospace; white-space: nowrap; width: 1%; }
+        .u { width: 1%; white-space: nowrap; }
+        .k { width: 1%; text-align: center; font-weight: bold; }
+        .b { width: 52px; height: 20px; }
+        .t { width: 60px; background: #f9fafb; }
+        .o { width: 110px; }
+      </style></head><body>
+      <h1>Hoja de conteo · Inventario cíclico ABC · ${h(titulo)}</h1>
+      <div class="sub">${grupos.reduce((a, [, x]) => a + x.length, 0)} artículos, por grupo y en orden alfabético${filtros ? ` · ${h(filtros)}` : ""} · impresa el ${h(new Date().toLocaleDateString("es-MX", { timeZone: ZONA, day: "numeric", month: "long", year: "numeric" }))}</div>
+      <div class="firma"><span>Contó:</span><span>Fecha:</span><span>Hora de inicio:</span><span>Hora de fin:</span></div>
+      <table><thead><tr><th>Clave</th><th>Artículo</th><th>U. med.</th><th>Clase</th>${Array.from({ length: n }, (_, i) => `<th>Conteo ${i + 1}</th>`).join("")}<th>Total</th><th>Notas</th></tr></thead>
+      <tbody>${cuerpo}</tbody></table>
+      <script>window.onload = () => { window.print(); };</script>
+      </body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) return alert("El navegador bloqueó la ventana para imprimir. Permite las ventanas emergentes de este sitio.");
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  };
+
   // Enter pasa al mismo renglon de la siguiente fila (como en una hoja de conteo).
   const lista0 = useRef<HTMLDivElement>(null);
   const enter = (e: React.KeyboardEvent<HTMLInputElement>, col: number) => {
@@ -269,8 +325,35 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
           )}
         </div>
         <p className="text-xs text-slate-500">
+          <button type="button" onClick={() => setImp(imp ? null : { clase, letra: "", exist: soloExist })} className={`mr-2 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold ${imp ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>🖨 Imprimir hoja de conteo</button>
           {lista.length} artículo(s) · juntados por grupo, como están en el almacén.{captura && " Puedes llenar cualquier clase; cada columna es un conteo parcial y se suman. Enter pasa al siguiente."}
         </p>
+        {imp && (
+          <div className="space-y-3 rounded-lg border-2 border-slate-800 bg-slate-50 p-3 text-sm">
+            <p className="font-bold text-slate-900">¿Qué quieres imprimir?</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-24 text-xs font-semibold text-slate-600">Clasificación</span>
+              {(["todas", "A", "B", "C"] as const).map((k) => (
+                <button key={k} type="button" onClick={() => setImp({ ...imp, clase: k })} className={`rounded-full border px-3 py-1 font-semibold ${imp.clase === k ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{k === "todas" ? "Todas" : `Clase ${k}`}</button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="w-24 text-xs font-semibold text-slate-600">Letra</span>
+              <button type="button" onClick={() => setImp({ ...imp, letra: "" })} className={`rounded-full border px-3 py-1 font-semibold ${!imp.letra ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700"}`}>Todas</button>
+              {letras.map((l) => {
+                const hay = paraImprimir({ ...imp, letra: l }).length;
+                return (
+                  <button key={l} type="button" disabled={!hay} onClick={() => setImp({ ...imp, letra: l })} className={`h-8 min-w-8 rounded-md border px-2 font-bold ${imp.letra === l ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700"} disabled:opacity-30`}>{l}</button>
+                );
+              })}
+            </div>
+            <label className="flex items-center gap-2 text-slate-700"><input type="checkbox" checked={imp.exist} onChange={(e) => setImp({ ...imp, exist: e.target.checked })} /> Solo con existencia</label>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" disabled={!paraImprimir(imp).length} onClick={() => imprimir(imp)} className="rounded-md bg-slate-800 px-4 py-2 font-bold text-white hover:bg-slate-900 disabled:opacity-40">🖨 Imprimir {paraImprimir(imp).length} artículo(s)</button>
+              <button type="button" onClick={() => setImp(null)} className="text-slate-500 underline">Cancelar</button>
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Lista por grupo */}
