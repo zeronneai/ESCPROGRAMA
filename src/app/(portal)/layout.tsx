@@ -26,6 +26,8 @@ import type { Rol } from "@/lib/auth/route-guard";
 const NAV: Record<Rol, NavItem[]> = {
   comprador: [
     { href: "/comprador", label: "Pendientes", icon: "inbox", match: ["/comprador/solicitudes"] },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
+    { href: "/mis-pagos", label: "Portal sencillo (José Ortiz)", icon: "dollar", secondary: true },
     { href: "/comprador/historial", label: "Historial", icon: "history", secondary: true },
     { href: "/comprador/por-comprar", label: "Por comprar", short: "Comprar", icon: "cart" },
     { href: "/comprador/planeacion", label: "Planeación de compras", short: "Planear", icon: "chart", match: ["/comprador/planeacion/oc", "/comprador/planeacion/inventario"] },
@@ -60,8 +62,6 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/calidad/cambios", label: "Control de cambios", icon: "history", secondary: true },
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
-    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
-    { href: "/mis-pagos", label: "Portal sencillo (José Ortiz)", icon: "dollar", secondary: true },
   ],
   vendedor: [
     { href: "/vendedor", label: "Mis solicitudes", short: "Solicitudes", icon: "list", match: ["/vendedor/solicitudes"] },
