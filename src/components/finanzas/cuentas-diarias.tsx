@@ -14,6 +14,7 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-MX", { hour: 
 export function CuentasDiarias({ cuentas, finanzas }: { cuentas: CuentaHoy[]; finanzas: boolean }) {
   const router = useRouter();
   const [pend, start] = useTransition();
+  const [seguro, setSeguro] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [banco, setBanco] = useState("BBVA");
   const [cuenta, setCuenta] = useState("");
@@ -49,7 +50,13 @@ export function CuentasDiarias({ cuentas, finanzas }: { cuentas: CuentaHoy[]; fi
                 )}
                 {finanzas && !c.subido && habil && <button type="button" disabled={pend} className="text-slate-600 underline" onClick={() => run(() => sinAbonosHoyAction(c.id), "Marcada sin abonos hoy.")}>No tuvo abonos hoy</button>}
                 {finanzas && c.sin_abonos && <button type="button" disabled={pend} className="text-slate-500 underline" onClick={() => run(() => sinAbonosHoyAction(c.id, true))}>Deshacer</button>}
-                {finanzas && <button type="button" disabled={pend} className="text-slate-400 underline hover:text-red-600" onClick={() => run(() => quitarCuentaDiariaAction(c.id))}>Quitar</button>}
+                {finanzas && (seguro === c.id ? (
+                  <span className="flex items-center gap-2 rounded-md bg-red-50 px-2 py-1 text-red-800">
+                    ¿Quitar esta cuenta de la lista? (los pagos no se borran)
+                    <button type="button" disabled={pend} className="font-semibold underline" onClick={() => { setSeguro(null); run(() => quitarCuentaDiariaAction(c.id), "Cuenta quitada de la lista. Para regresarla, agrégala con el mismo número."); }}>Sí, quitar</button>
+                    <button type="button" className="underline" onClick={() => setSeguro(null)}>No</button>
+                  </span>
+                ) : <button type="button" disabled={pend} className="text-slate-400 underline hover:text-red-600" onClick={() => setSeguro(c.id)}>Quitar</button>)}
               </span>
             </li>
           ))}
