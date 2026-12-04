@@ -4,6 +4,7 @@ import {
   createUserAction,
   resetAllPasswordsAction,
   resetPasswordAction,
+  setPortalSencilloAction,
   setUserActiveAction,
   updateUserNameAction,
   type UserActionResult,
@@ -22,6 +23,7 @@ export interface UserRow {
   must_change_password: boolean;
   last_login_at: string | null;
   created_at: string;
+  portal_sencillo?: boolean;
 }
 
 const fmt = (iso: string | null) =>
@@ -206,7 +208,20 @@ export function UsersPanel({ users, meId }: { users: UserRow[]; meId: string }) 
                   )}
                 </td>
                 <td className="px-3 py-2">{u.correo}</td>
-                <td className="px-3 py-2">{ROL_LABEL[u.rol]}</td>
+                <td className="px-3 py-2">
+                  {ROL_LABEL[u.rol]}
+                  {u.rol === "vendedor" && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => run(() => setPortalSencilloAction(u.id, !u.portal_sencillo))}
+                      title="Portal sencillo: solo ve los pagos que la jefa de ventas le avisa, pone el folio o sube el PDF de la factura y guarda."
+                      className={`ml-2 rounded-full border px-2 py-0.5 text-xs font-semibold ${u.portal_sencillo ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 text-slate-500 hover:bg-slate-50"}`}
+                    >
+                      {u.portal_sencillo ? "Portal sencillo ✓" : "Portal sencillo"}
+                    </button>
+                  )}
+                </td>
                 <td className="px-3 py-2">
                   {u.activo ? (
                     <span className="text-green-700">Activo</span>

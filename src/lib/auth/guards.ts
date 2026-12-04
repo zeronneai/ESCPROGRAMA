@@ -9,6 +9,8 @@ export interface SessionUser {
   nombre: string;
   rol: Rol;
   must_change_password: boolean;
+  /** Portal sencillo (ej. Jose Ortiz): solo ve sus pagos avisados por la jefa. */
+  sencillo: boolean;
 }
 
 /** Usuario activo con sesion valida; null si no. */
@@ -21,12 +23,23 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     ({ data } = await supabase.auth.getUser());
     if (!data.user) return null;
   }
-  const leer = () => supabase.from("profiles").select("id, nombre, correo, rol, activo, must_change_password").eq("id", data.user!.id).maybeSingle();
-  let { data: p, error } = await leer();
+  type P = { id: string; nombre: string; correo: string; rol: Rol; activo: boolean; must_change_password: boolean; portal_sencillo?: boolean };
+  // Sin la actualizacion 0124 no existe portal_sencillo: se lee sin esa columna.
+  let cols = "id, nombre, correo, rol, activo, must_change_password, portal_sencillo";
+  const leer = async () => {
+    const r = await supabase.from("profiles").select(cols).eq("id", data.user!.id).maybeSingle();
+    if (r.error && /portal_sencillo/.test(r.error.message)) {
+      cols = "id, nombre, correo, rol, activo, must_change_password";
+      return supabase.from("profiles").select(cols).eq("id", data.user!.id).maybeSingle();
+    }
+    return r;
+  };
+  let { data: p0, error } = await leer();
   if (error) {
     await new Promise((r) => setTimeout(r, 300));
-    ({ data: p, error } = await leer());
+    ({ data: p0, error } = await leer());
   }
+  const p = p0 as unknown as P | null;
   if (!p || !p.activo) return null;
   return {
     id: p.id,
@@ -34,6 +47,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     nombre: p.nombre,
     rol: p.rol,
     must_change_password: p.must_change_password,
+    sencillo: !!p.portal_sencillo && p.rol === "vendedor",
   };
 }
 

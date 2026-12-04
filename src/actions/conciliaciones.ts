@@ -16,6 +16,7 @@ function revalidar() {
   revalidatePath("/vendedor/conciliaciones");
   revalidatePath("/vendedor/bitacora");
   revalidatePath("/vendedor/recepcion-facturas");
+  revalidatePath("/mis-pagos");
 }
 
 const abono = z.object({

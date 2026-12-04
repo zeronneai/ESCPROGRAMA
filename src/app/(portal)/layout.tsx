@@ -61,6 +61,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
     { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
+    { href: "/mis-pagos", label: "Portal sencillo (José Ortiz)", icon: "dollar", secondary: true },
   ],
   vendedor: [
     { href: "/vendedor", label: "Mis solicitudes", short: "Solicitudes", icon: "list", match: ["/vendedor/solicitudes"] },
@@ -227,6 +228,19 @@ const NAV: Record<Rol, NavItem[]> = {
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  // Portal sencillo (ej. Jose Ortiz): una sola pantalla con sus pagos, sin menus ni ventanas emergentes.
+  if (user.sencillo) {
+    return (
+      <div className="min-h-screen">
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
+        <PortalNav items={[{ href: "/mis-pagos", label: "Mis pagos", icon: "dollar" }]} user={{ nombre: user.nombre, rol: user.rol }} bell={<NotificationBell />} logo={<span className="flex items-center gap-2"><Logo className="h-7 sm:h-8" /><Wordmark className="hidden border-l border-slate-200 pl-2 text-base sm:inline" /></span>} />
+        <RealtimeSync />
+        <main className="pb-safe-nav mx-auto max-w-4xl px-4 pt-5 sm:pt-6">{children}</main>
+      </div>
+    );
+  }
   const almacenOn = await almacenVentasActivo(await createClient());
   // La guia de la norma ISO 9001 la puede consultar todo el personal (en "Mas").
   const base = NAV[user.rol].some((i) => i.href === "/norma-iso") ? NAV[user.rol] : [...NAV[user.rol], { href: "/norma-iso", label: "Norma ISO 9001", icon: "shield" as const, secondary: true }];

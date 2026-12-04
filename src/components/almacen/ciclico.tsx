@@ -32,7 +32,7 @@ const iguales = (a: string[], b: string[]) => {
  * Inventario ciclico: lista de la clasificacion ABC juntada por grupo (como estan fisicamente), con varias
  * columnas por articulo que se suman. "Guardar" manda todo lo cambiado con la misma fecha y hora.
  */
-export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardados, captura, verSistema }: {
+export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardados, captura, verSistema, prueba = false }: {
   articulos: ArticuloAbc[];
   clases: { clase: Clase; plazo_dias: number; frecuencia: string }[];
   ciclos: Ciclo[];
@@ -40,6 +40,8 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
   guardados: Guardado[];
   captura: boolean;
   verSistema: boolean;
+  /** Vista de prueba (comprador): se ve como almacén pero no se guarda. */
+  prueba?: boolean;
 }) {
   const [ahora] = useState(() => Date.now());
   const abierto = useMemo(() => {
@@ -123,6 +125,7 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
   };
 
   const guardar = () => {
+    if (prueba) return setMsg({ ok: false, t: "Es la vista de prueba: así lo ve almacén, pero aquí no se guarda." });
     const renglones = sucios.map((clave) => ({
       clave,
       columnas: (edits[clave] ?? base(clave)).filter((s) => s.trim() !== "").map(Number),
@@ -140,6 +143,7 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
   };
 
   const cerrar = (k: Clase) => {
+    if (prueba) { setCerrando(null); return setMsg({ ok: false, t: "Es la vista de prueba: aquí no se cierra el ciclo." }); }
     const c = abierto[k];
     if (!c) return;
     start(async () => {

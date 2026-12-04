@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import { Icon } from "@/components/icons";
@@ -41,6 +42,7 @@ const ago = (iso: string, now: Date) => {
 
 export default async function VendedorHome({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser();
+  if (user.sencillo) redirect("/mis-pagos");
   const sp = await searchParams;
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);

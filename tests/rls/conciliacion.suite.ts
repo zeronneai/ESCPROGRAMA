@@ -289,5 +289,23 @@ export function conciliacionSuite() {
       const ab = (await q(aux, "select estado, abono::float, resta::float from public.abonos_ver($1) where venta_id=$2", [w.ids.s1, vB])).rows;
       expect(ab).toEqual([{ estado: "por_recibir", abono: 3000, resta: 5000 }]);
     });
+
+    it("portal sencillo (Jose Ortiz): el comprador lo prende; identifica con solo el folio aunque falte la comision", async () => {
+      const tag = randomUUID().slice(0, 6).toUpperCase();
+      const jose = (await persona("vendedor", "José Ortiz " + tag)) as { id: string; role: "authenticated" };
+      expect(await failure(q(jefa, "select public.perfil_portal_sencillo($1, true)", [jose.id]))).toMatch(/comprador/);
+      await q(w.buyer1, "select public.perfil_portal_sencillo($1, true)", [jose.id]);
+      expect((await q(jose, "select portal_sencillo from public.profiles where id=$1", [jose.id])).rows[0].portal_sencillo).toBe(true);
+      const folio = `JO-${tag}`;
+      const v = (await q("postgres", "insert into public.ventas (customer_id, monto, pago, factura, fecha, vendedor_id) values ($1, 2320, 'contado', $2, '2026-11-20', $3) returning id", [w.customerId, folio, jose.id])).rows[0].id;
+      await q("postgres", "insert into public.venta_lineas (venta_id, descripcion, cantidad) values ($1,'Guante',1)", [v]);
+      await q(aux, "select public.conciliacion_subir($1::jsonb)", [JSON.stringify({ banco: "BBVA", cuenta: "77" + tag, moneda: "MXN", abonos: [{ fecha: "2026-11-25", descripcion: "SPEI " + tag, monto: 2320 }] })]);
+      const m = (await q(jose, "select id from public.conciliacion_movimientos where descripcion=$1", ["SPEI " + tag])).rows[0].id;
+      await q(jefa, "select public.conciliacion_asignar($1, $2)", [m, jose.id]);
+      const r = (await q(jose, "select public.conciliacion_tomar($1, $2) r", [m, [folio]])).rows[0].r;
+      expect(r[0].estado).toBe("falta_comision");
+      expect((await q("postgres", "select venta_id from public.conciliacion_facturas where movimiento_id=$1", [m])).rows[0].venta_id).toBe(v);
+      await q(w.buyer1, "select public.perfil_portal_sencillo($1, false)", [jose.id]);
+    });
   });
 }

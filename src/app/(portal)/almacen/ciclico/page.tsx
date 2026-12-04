@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { InventarioCiclico, type ArticuloAbc, type Ciclo, type Conteo, type Guardado } from "@/components/almacen/ciclico";
 import { Card, PageHeader } from "@/components/ui";
@@ -7,8 +8,9 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 const VEN = ["almacen", "supervisor_almacen", "gerente", "ceo", "comprador"];
 
-export default async function Ciclico() {
+export default async function Ciclico({ searchParams }: { searchParams: Promise<{ como?: string }> }) {
   const u = await requireUser();
+  const sp = await searchParams;
   if (!VEN.includes(u.rol)) redirect("/inicio");
   const supabase = await createClient();
   const [art, cla, cic, gua] = await Promise.all([
@@ -45,20 +47,29 @@ export default async function Ciclico() {
   }
   const conteos = ((con.data ?? []) as Conteo[]).map((c) => ({ ...c, columnas: (c.columnas ?? []).map(Number), total: Number(c.total), guardado_at: fechas.get(c.guardado_id) ?? null }));
   const alm = u.rol === "almacen" || u.rol === "supervisor_almacen";
+  // Comprador, gerente o CEO: "Ver como almacén" muestra la misma pantalla que Miguel (sin guardar).
+  const prueba = !alm && sp.como === "almacen";
   return (
     <div className="space-y-5">
       <PageHeader
         title="Inventario cíclico ABC"
         subtitle="Cuenta por clase. Puedes ir contando por partes en varias columnas y se suman. Lo que guardas queda con fecha y hora para compararlo con Microsip; no cambia el inventario del sistema."
+        actions={alm ? undefined : (
+          <Link href={prueba ? "/almacen/ciclico" : "/almacen/ciclico?como=almacen"} className={`rounded-md border px-3 py-2 text-sm font-semibold ${prueba ? "border-indigo-700 bg-indigo-700 text-white" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}>
+            {prueba ? "← Volver a mi vista" : "👁 Ver como almacén"}
+          </Link>
+        )}
       />
+      {prueba && <Card className="border-2 border-indigo-300 bg-indigo-50 p-3 text-sm text-indigo-950"><b>Vista de prueba:</b> así lo ve almacén (sin la existencia del sistema). Puedes escribir para probar, pero aquí no se guarda nada.</Card>}
       <InventarioCiclico
         articulos={((art.data ?? []) as ArticuloAbc[]).map((a) => ({ ...a, existencia: a.existencia == null ? null : Number(a.existencia) }))}
         clases={(cla.data ?? []) as { clase: "A" | "B" | "C"; plazo_dias: number; frecuencia: string }[]}
         ciclos={ciclos}
         conteos={conteos}
         guardados={(gua.data ?? []) as Guardado[]}
-        captura={alm}
-        verSistema={!alm}
+        captura={alm || prueba}
+        verSistema={!alm && !prueba}
+        prueba={prueba}
       />
     </div>
   );

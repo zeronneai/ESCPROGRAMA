@@ -46,7 +46,11 @@ const sumarDias = (fecha: string, dias: number) => {
  * completa el cliente y, si hay articulos del catalogo, tambien se manda a almacen.
  */
 /** onGuardada: si se usa dentro de otra pantalla (ej. Conciliaciones), en vez de abrir la venta se avisa con su id y folio. */
-export function FacturaForm({ modo = "entrega", today, cliente = null, almacen = true, por = null, onGuardada }: { modo?: "entrega" | "venta"; today?: string; cliente?: { id: string; nombre: string } | null; almacen?: boolean; por?: { id: string; nombre: string } | null; onGuardada?: (ventaId: string, folio: string) => void }) {
+/**
+ * sencillo: para quien casi no usa la computadora (portal sencillo). Un cuadro grande rojo "Sube tu PDF" que se
+ * pone verde al leerlo, sin comisiones ni envios, y el boton de guardar grande. onLeida avisa el folio leido.
+ */
+export function FacturaForm({ modo = "entrega", today, cliente = null, almacen = true, por = null, onGuardada, sencillo = false, onLeida, textoGuardar }: { modo?: "entrega" | "venta"; today?: string; cliente?: { id: string; nombre: string } | null; almacen?: boolean; por?: { id: string; nombre: string } | null; onGuardada?: (ventaId: string, folio: string) => void; sencillo?: boolean; onLeida?: (folio: string) => void; textoGuardar?: string }) {
   const venta = modo === "venta";
   const [pdf, setPdf] = useState<File | null>(null);
   const [xml, setXml] = useState<File | null>(null);
@@ -151,6 +155,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
     });
     setConfirmado(false);
     setLeida(true);
+    onLeida?.((f.folio ?? "").trim().toUpperCase());
     if (f.folio) void revisarFolio(f.folio);
     void buscarCliente(c);
     setCatalogo(await verificarClavesAction(ls.map((l) => l.clave)));
@@ -193,6 +198,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
     setFijo(SIN_FIJO);
     setConfirmado(false);
     setNotice(null);
+    onLeida?.("");
   }
 
   const setL = (i: number, k: keyof Linea, val: string) => setLineas((x) => x.map((l, j) => (j === i ? { ...l, [k]: k === "clave" ? val.toUpperCase() : val } : l)));
@@ -246,6 +252,20 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastrando(false); }}
         onDrop={(e) => { e.preventDefault(); void soltar(e.dataTransfer.files); }}
       >
+        {sencillo ? (
+          <>
+            <label
+              className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-4 px-4 py-8 text-center transition ${leida ? "border-green-500 bg-green-50" : "border-red-500 bg-red-50 hover:bg-red-100"}`}
+            >
+              <span className={`text-5xl ${leida ? "text-green-600" : "text-red-600"}`} aria-hidden>{leida ? "✓" : "⬆"}</span>
+              <span className={`text-2xl font-black uppercase tracking-wide sm:text-3xl ${leida ? "text-green-700" : "text-red-700"}`}>{leida ? "PDF de la factura listo" : "Sube tu PDF de la factura"}</span>
+              <span className={`text-base ${leida ? "text-green-800" : "text-red-800"}`}>{leida ? pdf?.name : leyendo ? "Leyendo..." : "Toca aquí para elegirlo (o arrástralo a este cuadro)"}</span>
+              <input ref={pdfRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => void elegir("pdf", e.target.files?.[0] ?? null)} />
+            </label>
+            {leyendo && <p className="flex items-center justify-center gap-2 text-base text-slate-700"><Spinner className="h-5 w-5" /> Leyendo la factura...</p>}
+            {leida && <p className="text-center text-sm"><button type="button" className="font-semibold text-red-700 underline" onClick={reiniciar}>¿Es otro PDF? Quitarlo y subir otro</button></p>}
+          </>
+        ) : (<>
         <p className="font-semibold text-slate-900">1. Sube la factura</p>
         <p className="text-sm text-slate-600">{arrastrando ? "Suelta aquí el PDF (y el XML si lo tienes)" : "Arrastra aquí el PDF de la factura (desde el correo o la carpeta) o elígelo con el botón."}</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -267,6 +287,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
             <button type="button" className="font-medium text-red-700 underline" onClick={reiniciar}>¿Se leyó mal? Quitar y subir otra vez</button>
           </p>
         )}
+        </>)}
       </Card>
 
       {leida && (
@@ -290,7 +311,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-medium text-slate-700">Artículos</p>
-                {venta && lineas.length > 1 && (
+                {venta && !sencillo && lineas.length > 1 && (
                   <label className="flex items-center gap-1.5 text-xs text-slate-600">
                     Mismo % de comisión para todos
                     <input
@@ -302,8 +323,8 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
                   </label>
                 )}
               </div>
-              {venta && <p className="text-xs text-slate-500">El % de comisión de cada artículo lo puedes poner ahora o después, pero es obligatorio para marcar la venta como pagada. Si el envío viene como renglón aparte (servicios diversos), ponle 0%.</p>}
-              {venta && (
+              {venta && !sencillo && <p className="text-xs text-slate-500">El % de comisión de cada artículo lo puedes poner ahora o después, pero es obligatorio para marcar la venta como pagada. Si el envío viene como renglón aparte (servicios diversos), ponle 0%.</p>}
+              {venta && !sencillo && (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
                   ¿El envío viene incluido en los artículos?
                   {(["no", "total", "articulo"] as const).map((m) => (
@@ -358,7 +379,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
                         </label>
                       )}
                       {venta && envioModo === "total" && Number(l.envio || 0) > 0 && <span className="text-xs text-slate-500">− envío ${mx(Number(l.envio))}</span>}
-                      {venta && (
+                      {venta && !sencillo && (
                         <label className="flex items-center gap-1 text-xs text-slate-600" title="% de comisión de este artículo (obligatorio al marcar la venta pagada)">
                           % com.
                           <input
@@ -470,10 +491,20 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
             </>
           )}
 
-          <label className="flex items-start gap-2 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800">
-            <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} className="mt-0.5 h-4 w-4" />
+          <label className={sencillo ? `flex items-center gap-3 rounded-xl border-2 px-4 py-4 text-lg font-semibold ${confirmado ? "border-green-500 bg-green-50 text-green-900" : "border-amber-400 bg-amber-50 text-slate-900"}` : "flex items-start gap-2 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800"}>
+            <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} className={sencillo ? "h-7 w-7 shrink-0" : "mt-0.5 h-4 w-4"} />
             <span>Revisé que el folio, {venta ? "el cliente, el total, " : ""}los artículos y las cantidades coinciden con la factura.</span>
           </label>
+          {sencillo ? (
+            <button
+              type="button"
+              disabled={busy === "s" || !confirmado || !v.folio.trim() || !!dup || !lineasOk || !ventaOk}
+              onClick={guardar}
+              className={`flex w-full items-center justify-center gap-3 rounded-2xl px-6 py-6 text-2xl font-black uppercase text-white shadow-lg transition sm:text-3xl ${busy === "s" ? "bg-green-700" : confirmado && v.folio.trim() && !dup && lineasOk && ventaOk ? "animate-pulse bg-green-600 ring-4 ring-green-300 hover:bg-green-700" : "cursor-not-allowed bg-slate-300"}`}
+            >
+              {busy === "s" ? <><Spinner className="h-7 w-7" /> Guardando...</> : `✓ ${textoGuardar ?? "Guardar"}`}
+            </button>
+          ) : (
           <div className="flex flex-wrap items-center gap-3">
             <Button loading={busy === "s"} disabled={!confirmado || !v.folio.trim() || !!dup || !lineasOk || !ventaOk} onClick={guardar}>
               {venta ? (escaneables.length ? "Registrar venta y mandar a almacén" : "Registrar venta") : "Mandar a almacén para cargar"}
@@ -481,6 +512,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
             {almacen && <span className="text-sm text-slate-500">{escaneables.length} de {lineas.length} partida(s) se escanean en almacén</span>}
             <Button variant="ghost" className="!text-red-700" onClick={reiniciar}>Cancelar y subir otra</Button>
           </div>
+          )}
         </>
       )}
     </div>

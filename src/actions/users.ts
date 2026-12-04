@@ -139,3 +139,14 @@ export async function updateUserNameAction(userId: string, nombre: string): Prom
   revalidatePath("/comprador/usuarios");
   return { ok: true };
 }
+
+/** Portal sencillo (ej. Jose Ortiz): solo ve los pagos que la jefa le avisa. */
+export async function setPortalSencilloAction(userId: string, on: boolean): Promise<UserActionResult> {
+  await requireBuyer();
+  if (!z.string().uuid().safeParse(userId).success) return { ok: false, error: "Usuario invalido" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("perfil_portal_sencillo", { p_id: userId, p_on: on });
+  if (error) return { ok: false, error: /perfil_portal_sencillo/.test(error.message) ? "Falta correr la actualización 0124 en la base." : error.message };
+  revalidatePath("/comprador/usuarios");
+  return { ok: true };
+}

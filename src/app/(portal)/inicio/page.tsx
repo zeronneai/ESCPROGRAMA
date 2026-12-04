@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { FondoAzul, Wordmark } from "@/components/marca";
 import { CATALOGO, CATALOGO_VISIBLE } from "@/lib/marca";
@@ -100,6 +101,7 @@ function Dato({ m, href }: { m: Metrica; href: string }) {
 /** Tablero de inicio: lo urgente arriba y un resumen por seccion segun el puesto. */
 export default async function Inicio() {
   const u = await requireUser();
+  if (u.sencillo) redirect("/mis-pagos");
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);
   const t = await cargarTablero(supabase, u.id, u.rol, cfg.timezone);
