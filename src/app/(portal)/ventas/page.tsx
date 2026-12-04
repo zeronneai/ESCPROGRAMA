@@ -8,6 +8,11 @@ import { createClient } from "@/lib/supabase/server";
 import { CarteraPorMes } from "@/components/ventas/cartera-por-mes";
 import { carteraPorMes, type VentaCartera } from "@/lib/stats/cartera-mes";
 import { conSubtotal, fmtMonedas } from "@/lib/ventas";
+import { MapaClientes } from "@/components/ventas/mapa-clientes";
+import type { ClienteMapa } from "@/lib/mapa";
+
+// El mapa ubica e investiga clientes nuevos en vueltas cortas (Google + busqueda en internet).
+export const maxDuration = 60;
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("es-MX")}`;
 
@@ -22,7 +27,7 @@ export default async function ResumenVentas({ searchParams }: { searchParams: Pr
   const fromIso = from.toUTC().toISO()!;
   const toIso = to.toUTC().toISO()!;
 
-  const [sellers, requests, issues, bitacora, conversions, events, arts, ventas, lineas] = await Promise.all([
+  const [sellers, requests, issues, bitacora, conversions, events, arts, ventas, lineas, mapa, mapaPend] = await Promise.all([
     supabase.from("profiles").select("id, nombre, activo").in("rol", ["vendedor", "jefe_ventas"]).order("nombre"),
     supabase.from("quote_requests").select("vendedor_id, submitted_at").gte("submitted_at", fromIso).lte("submitted_at", toIso).limit(5000),
     supabase.from("quote_issues").select("emitida_por, request_id, emitida_at").gte("emitida_at", fromIso).lte("emitida_at", toIso).limit(5000),
@@ -36,6 +41,8 @@ export default async function ResumenVentas({ searchParams }: { searchParams: Pr
     supabase.from("bitacora_articulos").select("articulo_id, articulos(clave, nombre), bitacora(archived_at)").limit(10000),
     conSubtotal((x) => supabase.from("ventas").select(`id, vendedor_id, fecha, factura, monto, moneda, pago, vence, porcentaje_cobrado, fecha_cobro, cancelada_at, request_id, created_at, customers(nombre)${x}`).eq("tipo", "venta").limit(20000)),
     supabase.from("venta_lineas").select("articulo_id, descripcion, cantidad, articulos(clave), ventas(fecha, cancelada_at)").not("articulo_id", "is", null).limit(20000),
+    supabase.rpc("mapa_clientes"),
+    supabase.rpc("mapa_pendientes", { p_limit: 50, p_id: null }),
   ]);
   type Top = { nombre: string; clave: string; ventas: number; piezas: number; prospeccion: number };
   const top: Record<string, Top> = {};
@@ -80,6 +87,16 @@ export default async function ResumenVentas({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-5">
       <PageHeader title="Resumen de ventas" subtitle={`Por vendedor: cotizaciones, ventas y prospección (${label}).`} />
+      {mapa.error ? (
+        /mapa_clientes/.test(mapa.error.message) && <Card className="border-amber-200 bg-amber-50 text-sm text-amber-900">Para ver el mapa de clientes falta correr la actualización 0125 en la base de datos.</Card>
+      ) : (
+        <MapaClientes
+          clientes={((mapa.data ?? []) as ClienteMapa[]).map((c) => ({ ...c, monto_mxn: Number(c.monto_mxn), monto_usd: Number(c.monto_usd) }))}
+          vendedores={(sellers.data ?? []).map((x) => ({ id: x.id, nombre: x.nombre }))}
+          mapsKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? process.env.GOOGLE_MAPS_API_KEY ?? null}
+          pendientes={mapaPend.data?.length ?? 0}
+        />
+      )}
       {err && <Card className="border-red-200 bg-red-50 text-sm text-red-800">No se pudo cargar todo el resumen: {err.message}</Card>}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         {PERIODS.map((p) => (

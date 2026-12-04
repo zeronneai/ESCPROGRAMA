@@ -24,6 +24,7 @@ import { rrhhSuite } from "./rrhh.suite";
 import { incidenciasSuite } from "./incidencias.suite";
 import { edoCtaSuite } from "./edocta.suite";
 import { ciclicoSuite } from "./ciclico.suite";
+import { mapaSuite } from "./mapa.suite";
 
 const seller1 = randomUUID();
 const seller2 = randomUUID();
@@ -585,6 +586,7 @@ rrhhSuite();
 incidenciasSuite();
 edoCtaSuite();
 ciclicoSuite();
+mapaSuite();
 
 afterAll(async () => {
   await pool?.end();

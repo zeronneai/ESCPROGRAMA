@@ -1,6 +1,8 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
+import { completarMapa } from "@/lib/mapa-server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/guards";
@@ -291,6 +293,15 @@ export async function ventaDesdeFacturaAction(fd: FormData): Promise<Result<{ id
   if (p.data.vendedor_factura) await supabase.rpc("venta_vendedor_factura", { p_venta: r.venta_id, p_nombre: p.data.vendedor_factura });
   // Orden de compra del cliente (ej. P/O de Pegatron): asi compras ve que ya se facturo.
   if (p.data.pedido) await supabase.rpc("venta_orden_compra", { p_venta: r.venta_id, p_oc: p.data.pedido.slice(0, 40) });
+  // Mapa de clientes: si el cliente es nuevo, se ubica y se investiga su giro sin hacer esperar al vendedor.
+  after(async () => {
+    try {
+      const { data: v } = await supabase.from("ventas").select("customer_id").eq("id", r.venta_id).maybeSingle();
+      if (v?.customer_id) await completarMapa(supabase, 1, v.customer_id);
+    } catch {
+      // El Resumen de ventas lo completa despues.
+    }
+  });
   revalidatePath("/vendedor/bitacora");
   revalidatePath("/entregas");
   return { ok: true, id: r.venta_id };
