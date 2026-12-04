@@ -23,6 +23,7 @@ import { conciliacionSuite } from "./conciliacion.suite";
 import { rrhhSuite } from "./rrhh.suite";
 import { incidenciasSuite } from "./incidencias.suite";
 import { edoCtaSuite } from "./edocta.suite";
+import { ciclicoSuite } from "./ciclico.suite";
 
 const seller1 = randomUUID();
 const seller2 = randomUUID();
@@ -583,6 +584,7 @@ conciliacionSuite();
 rrhhSuite();
 incidenciasSuite();
 edoCtaSuite();
+ciclicoSuite();
 
 afterAll(async () => {
   await pool?.end();

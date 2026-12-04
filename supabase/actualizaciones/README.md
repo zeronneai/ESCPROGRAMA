@@ -132,6 +132,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 115 | `0120_pegatron_factor.sql` | **Pegatron: conversión de unidades**: piezas nuestras por cada unidad de Pegatron (microfibras: 36 por paquete). |
 | 116 | `0121_recepcion_abonos.sql` | Recepción de abonos: finanzas ve total de la factura, abonado y lo que resta, y marca el abono recibido. Abono en facturas de antes de noviembre y botón "Es solo un abono" para corregir un pago identificado como total. |
 | 117 | `0122_conciliacion_sin_duplicar_fecha_monto.sql` | Estado de cuenta nuevo de BBVA: al subir no se repiten los abonos con la misma fecha y monto en esa cuenta; si el PDF no trae número de cuenta se elige al subir. |
+| 118 | `0123_inventario_ciclico_abc.sql` | Inventario cíclico ABC: clasificación de los 605 artículos por grupo, conteos por columnas que se suman y ciclo de 20 días por clase (almacén). |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

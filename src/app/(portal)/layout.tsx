@@ -60,6 +60,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/calidad/cambios", label: "Control de cambios", icon: "history", secondary: true },
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
   ],
   vendedor: [
     { href: "/vendedor", label: "Mis solicitudes", short: "Solicitudes", icon: "list", match: ["/vendedor/solicitudes"] },
@@ -130,6 +131,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/calidad/cambios", label: "Control de cambios", icon: "history", secondary: true },
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
   ],
   coordinador_iso: [
     { href: "/calidad", label: "Quejas y acciones correctivas", short: "Calidad", icon: "alert" },
@@ -162,6 +164,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/entregas", label: "Entregas por cargar", short: "Entregas", icon: "truck", match: ["/entregas"] },
     { href: "/almacen/recepciones", label: "Recepciones", short: "Recibir", icon: "inbox" },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", match: ["/almacen/inventario", "/almacen/etiqueta"] },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", short: "Cíclico", icon: "clipboard" },
     { href: "/evaluaciones/proveedores", label: "Evaluación de proveedores", short: "Evaluación", icon: "truck", secondary: true },
     { href: "/consumo", label: "Consumo interno", short: "Consumo", icon: "clipboard" },
     { href: "/indicadores", label: "Indicadores", icon: "chart", secondary: true },
@@ -172,6 +175,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/entregas", label: "Entregas por cargar", short: "Entregas", icon: "truck", match: ["/entregas"] },
     { href: "/almacen/recepciones", label: "Recepciones", short: "Recibir", icon: "inbox" },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", match: ["/almacen/inventario", "/almacen/etiqueta"] },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", short: "Cíclico", icon: "clipboard" },
     { href: "/evaluaciones/proveedores", label: "Evaluación de proveedores", short: "Evaluación", icon: "truck", secondary: true },
     { href: "/minutas", label: "Minutas", icon: "list", secondary: true },
     { href: "/documentos", label: "Documentos", icon: "list", secondary: true },
@@ -201,6 +205,7 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/calidad/cambios", label: "Control de cambios", icon: "history", secondary: true },
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
+    { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
   ],
   supervisor_finanzas: [
     { href: "/finanzas/recepcion", label: "Recepción de facturas", short: "Facturas", icon: "inbox" },
