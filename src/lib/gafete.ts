@@ -326,7 +326,7 @@ export function imprimirGafetes(gafetes: (string | { frente: string; vuelta?: st
     @page { size: letter; margin: 0; }
     body { margin: 0; font-family: Arial, sans-serif; }
     .hoja { width: 215.9mm; height: 279.4mm; box-sizing: border-box; padding: 14mm 18mm; display: grid; grid-template-columns: repeat(3, 54mm); grid-auto-rows: 86mm; gap: 8mm 9mm; justify-content: center; align-content: start; page-break-after: always; }
-    .g svg { width: 54mm; height: 86mm; display: block; outline: 0.2mm dashed #cbd5e1; border-radius: 3mm; }
+    .g > svg { width: 54mm; height: 86mm; display: block; outline: 0.2mm dashed #cbd5e1; border-radius: 3mm; }
     .vacio { visibility: hidden; }
   </style></head><body>${hojas.join("")}<script>window.onload = () => setTimeout(() => window.print(), 300);</script></body></html>`);
   w.document.close();
