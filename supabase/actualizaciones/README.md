@@ -135,6 +135,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 118 | `0123_inventario_ciclico_abc.sql` | Inventario cíclico ABC: clasificación de los 605 artículos por grupo, conteos por columnas que se suman y ciclo de 20 días por clase (almacén). |
 | 119 | `0124_portal_sencillo.sql` | Portal sencillo (José Ortiz): solo ve los pagos que la jefa le avisa, pone el folio o sube el PDF y guarda; si falta la comisión, la pone la jefa. El comprador lo prende en Usuarios. |
 | 120 | `0125_mapa_clientes.sql` | Mapa de clientes por vendedor en el Resumen de ventas: ubicación de cada cliente (Google Maps) y tipo de empresa investigado en internet; los clientes nuevos se ubican solos. |
+| 121 | `0126_checador_gafetes.sql` | Gafetes con QR único por persona y checador de prueba (/pantalla/checador) con gafete o rostro; registra fecha, hora, quién y entrada/salida. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

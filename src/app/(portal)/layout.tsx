@@ -26,6 +26,7 @@ import type { Rol } from "@/lib/auth/route-guard";
 const NAV: Record<Rol, NavItem[]> = {
   comprador: [
     { href: "/comprador", label: "Pendientes", icon: "inbox", match: ["/comprador/solicitudes"] },
+    { href: "/comprador/gafetes", label: "Gafetes y checador", icon: "key", secondary: true },
     { href: "/almacen/ciclico", label: "Inventario cíclico", icon: "clipboard", secondary: true },
     { href: "/mis-pagos", label: "Portal sencillo (José Ortiz)", icon: "dollar", secondary: true },
     { href: "/comprador/historial", label: "Historial", icon: "history", secondary: true },
@@ -256,7 +257,7 @@ export default async function PortalLayout({ children }: { children: React.React
       <Suspense fallback={null}>
         <NavigationProgress />
       </Suspense>
-      <PortalNav items={[{ href: "/inicio", label: "Inicio", icon: "home" }, ...nav, ...(RIESGO_ROLES.includes(user.rol) ? [{ href: "/calidad/riesgos", label: "Análisis de riesgo", icon: "chart" as const, secondary: true }] : []), ...(CATALOGO_VISIBLE ? [{ href: CATALOGO.archivo, label: "Catálogo 2026", icon: "download" as const, secondary: true }] : [])]} user={{ nombre: user.nombre, rol: user.rol }} bell={
+      <PortalNav items={[{ href: "/inicio", label: "Inicio", icon: "home" }, ...nav, ...(RIESGO_ROLES.includes(user.rol) ? [{ href: "/calidad/riesgos", label: "Análisis de riesgo", icon: "chart" as const, secondary: true }] : []), ...(CATALOGO_VISIBLE ? [{ href: CATALOGO.archivo, label: "Catálogo 2026", icon: "download" as const, secondary: true }] : []), ...(user.rol === "comprador" ? [] : [{ href: "/gafete", label: "Mi gafete", icon: "key" as const, secondary: true }])]} user={{ nombre: user.nombre, rol: user.rol }} bell={
           <>
             {user.rol === "comprador" && <AddSupplierButton />}
             {(user.rol === "vendedor" || user.rol === "jefe_ventas" || user.rol === "comprador") && <AddCustomerButton />}
