@@ -17,9 +17,9 @@ export default async function MiGafete() {
   const g: Gafete = { id: d.id, nombre: d.nombre, puesto: ROL_LABEL[d.rol] ?? d.rol, token: d.token, rostro: d.rostro, foto: d.foto ?? null, datos: d.datos ?? null };
   return (
     <div className="space-y-5">
-      <PageHeader title="Mi gafete" subtitle="Tu código QR es único: con él checas tu entrada y salida. Si lo olvidas, puedes checar con tu rostro." />
+      <PageHeader title="Mi gafete" subtitle="Tu código QR es único: con él checas tu entrada y salida. Sube tu foto y llena tus datos; el gafete impreso te lo entrega Compras." />
       <div className="space-y-6">
-        <GafeteCard g={g} grande editable conDatos />
+        <GafeteCard g={g} grande editable conDatos imprimible={u.rol === "comprador"} />
         <Card className="space-y-2 text-sm text-slate-700">
           <p className="font-semibold text-slate-900">Tu foto</p>
           <p>Pica <b>“Subir foto”</b>: en el celular puedes tomarte una selfie ahí mismo. Que se vea tu cara de frente, con buena luz y fondo liso. Se recorta cuadrada sola.</p>

@@ -46,7 +46,8 @@ function Lado({ svg, ancho }: { svg: string | null | undefined; ancho: string })
 }
 
 /** Un gafete (frente y vuelta) con sus botones de foto, datos de la vuelta, descargar e imprimir. */
-export function GafeteCard({ g: inicial, grande = false, editable = false, conDatos = false }: { g: Gafete; grande?: boolean; editable?: boolean; conDatos?: boolean }) {
+/** imprimible = puede descargar e imprimir (solo el comprador). */
+export function GafeteCard({ g: inicial, grande = false, editable = false, conDatos = false, imprimible = true }: { g: Gafete; grande?: boolean; editable?: boolean; conDatos?: boolean; imprimible?: boolean }) {
   const [g, setG] = useState(inicial);
   const [lado, setLado] = useState<"frente" | "vuelta">("frente");
   const [subiendo, setSubiendo] = useState(false);
@@ -94,11 +95,11 @@ export function GafeteCard({ g: inicial, grande = false, editable = false, conDa
           </div>
         )}
         {error && <p className="max-w-[260px] text-center text-xs font-semibold text-red-700">{error}</p>}
-        <div className="flex flex-wrap justify-center gap-1.5">
+        {imprimible && <div className="flex flex-wrap justify-center gap-1.5">
           <button type="button" disabled={!svgs} onClick={() => svgs && void descargarPng(svgs.frente, `gafete-${slug(g.nombre)}-frente.png`)} className={btn}>⬇ Frente</button>
           <button type="button" disabled={!svgs} onClick={() => svgs && void descargarPng(svgs.vuelta, `gafete-${slug(g.nombre)}-vuelta.png`)} className={btn}>⬇ Vuelta</button>
           <button type="button" disabled={!svgs} onClick={() => svgs && imprimirGafetes([svgs])} className={btn}>🖨 Imprimir</button>
-        </div>
+        </div>}
       </div>
       {(conDatos || editando) && editable && (
         <DatosForm g={g} onGuardado={(datos) => { setG((x) => ({ ...x, datos })); setEditando(false); }} compacto={!conDatos} />
