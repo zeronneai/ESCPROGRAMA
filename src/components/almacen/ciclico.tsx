@@ -177,18 +177,19 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
 
   // Hoja para contar a mano: lo que se ve en pantalla (mismos filtros), por grupo y en orden alfabetico,
   // con casillas en blanco para cada conteo. Sin la existencia del sistema (conteo a ciegas).
-  const [imp, setImp] = useState<{ clase: Clase | "todas"; letra: string; exist: boolean } | null>(null);
+  const [imp, setImp] = useState<{ clase: Clase | "todas"; letra: string; grupo: string; exist: boolean } | null>(null);
   const letraDe = (n: string) => sinAcentos(n.trim()).charAt(0).toUpperCase();
+  const gruposTodos = useMemo(() => [...new Set(articulos.map((a) => a.grupo))].sort((x, y) => x.localeCompare(y, "es")), [articulos]);
   const letras = useMemo(() => [...new Set(articulos.map((a) => letraDe(a.nombre)).filter((l) => /[A-Z0-9]/.test(l)))].sort(), [articulos]);
-  const paraImprimir = (o: { clase: Clase | "todas"; letra: string; exist: boolean }) =>
-    articulos.filter((a) => (o.clase === "todas" || a.clase === o.clase) && (!o.letra || letraDe(a.nombre) === o.letra) && (!o.exist || a.existencia == null || a.existencia > 0));
-  const imprimir = (o: { clase: Clase | "todas"; letra: string; exist: boolean }) => {
+  const paraImprimir = (o: { clase: Clase | "todas"; letra: string; grupo: string; exist: boolean }) =>
+    articulos.filter((a) => (o.clase === "todas" || a.clase === o.clase) && (!o.grupo || a.grupo === o.grupo) && (!o.letra || letraDe(a.nombre) === o.letra) && (!o.exist || a.existencia == null || a.existencia > 0));
+  const imprimir = (o: { clase: Clase | "todas"; letra: string; grupo: string; exist: boolean }) => {
     const gm = new Map<string, ArticuloAbc[]>();
     for (const a of paraImprimir(o)) gm.set(a.grupo, [...(gm.get(a.grupo) ?? []), a]);
     const grupos = [...gm.entries()];
     const h = (t: unknown) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const n = Math.min(Math.max(ncols, 3), 6);
-    const titulo = [o.clase === "todas" ? "Todas las clases" : `Clase ${o.clase}`, o.letra && `Letra ${o.letra}`].filter(Boolean).join(" · ");
+    const titulo = [o.clase === "todas" ? "Todas las clases" : `Clase ${o.clase}`, o.grupo, o.letra && `Letra ${o.letra}`].filter(Boolean).join(" · ");
     const filtros = o.exist ? "solo con existencia" : "incluye los que no tienen existencia";
     const cols = 5 + n + 2;
     const orden = [...grupos].sort(([x], [y]) => x.localeCompare(y, "es")).map(([g, arts]) => [g, [...arts].sort((x, y) => x.nombre.localeCompare(y.nombre, "es"))] as const);
@@ -325,7 +326,7 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
           )}
         </div>
         <p className="text-xs text-slate-500">
-          <button type="button" onClick={() => setImp(imp ? null : { clase, letra: "", exist: soloExist })} className={`mr-2 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold ${imp ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>🖨 Imprimir hoja de conteo</button>
+          <button type="button" onClick={() => setImp(imp ? null : { clase, letra: "", grupo: "", exist: soloExist })} className={`mr-2 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold ${imp ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>🖨 Imprimir hoja de conteo</button>
           {lista.length} artículo(s) · juntados por grupo, como están en el almacén.{captura && " Puedes llenar cualquier clase; cada columna es un conteo parcial y se suman. Enter pasa al siguiente."}
         </p>
         {imp && (
@@ -344,6 +345,19 @@ export function InventarioCiclico({ articulos, clases, ciclos, conteos, guardado
                 const hay = paraImprimir({ ...imp, letra: l }).length;
                 return (
                   <button key={l} type="button" disabled={!hay} onClick={() => setImp({ ...imp, letra: l })} className={`h-8 min-w-8 rounded-md border px-2 font-bold ${imp.letra === l ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700"} disabled:opacity-30`}>{l}</button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="w-24 text-xs font-semibold text-slate-600">Categoría</span>
+              <button type="button" onClick={() => setImp({ ...imp, grupo: "" })} className={`rounded-full border px-3 py-1 font-semibold ${!imp.grupo ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700"}`}>Todas</button>
+              {gruposTodos.map((g) => {
+                const hay = paraImprimir({ ...imp, grupo: g }).length;
+                if (!hay && imp.grupo !== g) return null;
+                return (
+                  <button key={g} type="button" disabled={!hay} onClick={() => setImp({ ...imp, grupo: g, letra: "" })} className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${imp.grupo === g ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white text-slate-700"} disabled:opacity-30`}>
+                    {g} <span className="opacity-60">{hay}</span>
+                  </button>
                 );
               })}
             </div>
