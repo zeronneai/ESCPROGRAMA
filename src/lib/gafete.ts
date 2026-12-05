@@ -265,11 +265,11 @@ export async function institucionalSvg(lado: "frente" | "vuelta"): Promise<strin
     ],
     30, 196, W - 60, H - 34 - 196 - 16,
   );
-  return marco("Nuestra esencia", cuerpo, "ESC REPRESENTACIONES");
+  return marco("Nuestra esencia", cuerpo, "ESC REPRESENTACIONES · RFC ERE060228NLA");
 }
 
 export interface DatosVuelta { emergencia_nombre?: string; emergencia_parentesco?: string; emergencia_telefono?: string; sangre?: string; alergias?: string }
-export const EMPRESA = { nombre: "ESC Representaciones", direccion: "Ave. Heroico Colegio Militar No. 5910-C, Chihuahua, Chih., México", telefono: "(614) 424-6200", web: "www.elsauz.com" };
+export const EMPRESA = { nombre: "ESC Representaciones", rfc: "ERE060228NLA", direccion: "Ave. Heroico Colegio Militar No. 5910-C, Col. Nombre de Dios, C.P. 31105, Chihuahua, Chih., México", telefono: "(614) 424-6200", web: "www.elsauz.com" };
 
 /** Vuelta del gafete personal: datos de la persona (contacto de emergencia) y de la empresa. */
 export async function vueltaSvg({ nombre, datos }: { nombre: string; datos?: DatosVuelta | null }): Promise<string> {
@@ -290,7 +290,7 @@ export async function vueltaSvg({ nombre, datos }: { nombre: string; datos?: Dat
     [
       { t: "texto", texto: "Este gafete es personal e intransferible y debe portarse a la vista dentro de las instalaciones y con clientes." },
       { t: "texto", texto: "Si lo encuentras, por favor devuélvelo a:", fuerte: true },
-      { t: "texto", texto: `${EMPRESA.nombre}, ${EMPRESA.direccion}.` },
+      { t: "texto", texto: `${EMPRESA.nombre} (RFC ${EMPRESA.rfc}), ${EMPRESA.direccion}.` },
       { t: "texto", texto: `Tel. ${EMPRESA.telefono} · ${EMPRESA.web}`, fuerte: true, centrado: true },
     ],
     32, 534, W - 64, H - 34 - 534 - 14, 18, "#334155",
