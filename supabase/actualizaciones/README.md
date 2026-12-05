@@ -138,6 +138,8 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 121 | `0126_checador_gafetes.sql` | Gafetes con QR único por persona y checador de prueba (/pantalla/checador) con gafete o rostro; registra fecha, hora, quién y entrada/salida. |
 | 122 | `0127_gafete_foto.sql` | Foto del gafete: cada quien sube la suya en “Mi gafete” y el comprador puede subir la de cualquiera. |
 | 123 | `0128_gafete_vuelta.sql` | Vuelta del gafete: contacto de emergencia (y opcional sangre y alergias) que llena cada quien en “Mi gafete”. |
+| 124 | `0129_gafetes_puestos_externos.sql` | Gafetes: puestos oficiales, CURP y NSS, y gafetes para gente sin portal (los da de alta el supervisor de almacén; checan igual). |
+| 125 | `0130_organigrama_puestos.sql` | Organigrama en Documentos con descripción de cada puesto (la suben el Coordinador SGI, el Director y la Gerente). |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

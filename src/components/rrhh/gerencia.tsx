@@ -6,6 +6,7 @@ import { agregarReglaRhAction, cambiarReglaRhAction, guardarExternoRhAction, agr
 import { toast } from "@/components/feedback-global";
 import { Button } from "@/components/ui";
 import { DIAS_SEMANA, diasEntre, diasLey, fechaRh, isoDow, JEFE_LABEL, REGLA_TIPOS, reglaTxt, type JefeRol, type Regla, type ReglaTipo, type Saldo } from "@/lib/rrhh";
+import { PUESTOS_OFICIALES } from "@/lib/organigrama";
 
 const inp = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200";
 const lbl = "mb-1 block text-xs font-medium text-slate-600";
@@ -59,7 +60,7 @@ export function EmpleadoRh({ s, hoy }: { s: Saldo; hoy: string }) {
         </label>
         <label className="block">
           <span className={lbl}>Puesto (lo ven los demás en el calendario)</span>
-          <input className={inp} value={puesto} maxLength={80} onChange={(e) => setPuesto(e.target.value)} placeholder="Ej. Almacenista" />
+          <input list="puestos-oficiales" className={inp} value={puesto} maxLength={80} onChange={(e) => setPuesto(e.target.value)} placeholder="Ej. Ventas Comercial" /><datalist id="puestos-oficiales">{PUESTOS_OFICIALES.map((x) => <option key={x} value={x} />)}</datalist>
         </label>
         <label className="block">
           <span className={lbl}>Departamento / área</span>
@@ -344,7 +345,7 @@ export function ExternoRh({ s, gerente, hoy }: { s?: Saldo; gerente: boolean; ho
         </label>
         <label className="block">
           <span className={lbl}>Puesto</span>
-          <input className={inp} value={puesto} maxLength={80} onChange={(e) => setPuesto(e.target.value)} placeholder="Ej. Cargador" />
+          <input list="puestos-oficiales" className={inp} value={puesto} maxLength={80} onChange={(e) => setPuesto(e.target.value)} placeholder="Ej. Chofer Repartidor" /><datalist id="puestos-oficiales">{PUESTOS_OFICIALES.map((x) => <option key={x} value={x} />)}</datalist>
         </label>
         {gerente && (
           <label className="block">

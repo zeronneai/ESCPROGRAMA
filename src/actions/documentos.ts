@@ -98,3 +98,32 @@ export async function saveCambioAction(id: string | null, input: CambioInput): P
   revalidatePath("/calidad/cambios");
   return { ok: true, id: data.id };
 }
+
+/** Descripcion de puesto (PDF) desde el organigrama: Coordinador SGI, Director General o Gerente General. */
+export async function subirDescripcionPuestoAction(fd: FormData): Promise<Result<{ id: string }>> {
+  const u = await requireUser();
+  if (!["coordinador_iso", "gerente", "ceo"].includes(u.rol)) return { ok: false, error: "Solo el Coordinador SGI, el Director o la Gerente suben descripciones de puesto." };
+  const { PUESTOS_OFICIALES } = await import("@/lib/organigrama");
+  const puesto = String(fd.get("puesto") ?? "");
+  if (!(PUESTOS_OFICIALES as readonly string[]).includes(puesto)) return { ok: false, error: "Puesto inválido" };
+  const version = String(fd.get("version") ?? "").trim().slice(0, 20) || "01";
+  const reemplaza = String(fd.get("reemplaza") ?? "");
+  if (reemplaza && !uuid.safeParse(reemplaza).success) return { ok: false, error: "Documento inválido" };
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Elige el PDF" };
+  if (file.type !== "application/pdf") return { ok: false, error: "Solo archivos PDF" };
+  if (file.size > MAX_DOC_BYTES) return { ok: false, error: "El PDF pesa más de 10 MB" };
+  const id = randomUUID();
+  const carpeta = puesto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const path = `puestos/${carpeta}/${id}.pdf`;
+  const supabase = await createClient();
+  const { error: up } = await supabase.storage.from("documentos").upload(path, file, { contentType: "application/pdf" });
+  if (up) return { ok: false, error: friendlyError(up.message) };
+  const { error } = await supabase.from("documentos").insert({
+    id, titulo: `Descripción de puesto: ${puesto}`, categoria: "Descripción de puesto", version, puesto,
+    path, nombre_archivo: file.name.slice(0, 200), tamano: file.size, reemplaza_id: reemplaza || null,
+  });
+  if (error) return { ok: false, error: /puesto|categoria/.test(error.message) ? "Falta correr la actualización 0130." : friendlyError(error.message) };
+  revalidatePath("/documentos");
+  return { ok: true, id };
+}

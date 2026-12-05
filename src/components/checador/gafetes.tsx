@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { gafeteDatosAction, gafeteFotoAction } from "@/actions/gafete";
+import { useRouter } from "next/navigation";
+import { gafeteDatosAction, gafeteExternoAltaAction, gafeteFotoAction, gafetePuestoAction } from "@/actions/gafete";
 import { descargarPng, gafeteSvg, imprimirGafetes, institucionalSvg, vueltaSvg, type DatosVuelta } from "@/lib/gafete";
 
-export interface Gafete { id: string; nombre: string; puesto: string; token: string; rostro: boolean; foto?: string | null; datos?: DatosVuelta | null }
+export interface Gafete { id: string; nombre: string; puesto: string; token: string; rostro: boolean; foto?: string | null; datos?: DatosVuelta | null; sin_portal?: boolean; falta_ingreso?: boolean; alta_por?: string | null }
 const slug = (n: string) => n.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 function useSvgs(g: Gafete) {
@@ -47,7 +48,7 @@ function Lado({ svg, ancho }: { svg: string | null | undefined; ancho: string })
 
 /** Un gafete (frente y vuelta) con sus botones de foto, datos de la vuelta, descargar e imprimir. */
 /** imprimible = puede descargar e imprimir (solo el comprador). */
-export function GafeteCard({ g: inicial, grande = false, editable = false, conDatos = false, imprimible = true }: { g: Gafete; grande?: boolean; editable?: boolean; conDatos?: boolean; imprimible?: boolean }) {
+export function GafeteCard({ g: inicial, grande = false, editable = false, conDatos = false, imprimible = true, puestos }: { g: Gafete; grande?: boolean; editable?: boolean; conDatos?: boolean; imprimible?: boolean; puestos?: readonly string[] }) {
   const [g, setG] = useState(inicial);
   const [lado, setLado] = useState<"frente" | "vuelta">("frente");
   const [subiendo, setSubiendo] = useState(false);
@@ -81,6 +82,28 @@ export function GafeteCard({ g: inicial, grande = false, editable = false, conDa
             <p className="max-w-[170px] truncate text-center text-xs font-semibold text-slate-700">
               {g.nombre}{g.rostro && <span title="Rostro registrado"> · 🙂</span>}{sinEmergencia && <span title="Falta su contacto de emergencia" className="text-amber-600"> · ⚠</span>}
             </p>
+            {g.sin_portal && <p className="-mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Sin portal</p>}
+            {puestos && puestos.length > 0 && (
+              <select
+                value={puestos.includes(g.puesto) ? g.puesto : ""}
+                disabled={subiendo}
+                onChange={async (e) => {
+                  const p = e.target.value;
+                  if (!p) return;
+                  setSubiendo(true);
+                  setError(null);
+                  const r = await gafetePuestoAction(g.id, p);
+                  setSubiendo(false);
+                  if (!r.ok) return setError(r.error ?? "No se pudo cambiar el puesto.");
+                  setG((x) => ({ ...x, puesto: p }));
+                }}
+                className="w-[170px] rounded-md border border-slate-300 px-1.5 py-1 text-xs"
+                title="Puesto que sale en el gafete"
+              >
+                {!puestos.includes(g.puesto) && <option value="">{g.puesto}</option>}
+                {puestos.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            )}
             <button type="button" onClick={() => setLado((l) => (l === "frente" ? "vuelta" : "frente"))} className="text-[11px] font-semibold text-brand-700 underline">↻ Ver {lado === "frente" ? "vuelta" : "frente"}</button>
           </>
         )}
@@ -152,6 +175,11 @@ function DatosForm({ g, onGuardado, compacto }: { g: Gafete; onGuardado: (d: Dat
         {campo("alergias", "Alergias (opcional)", { maxLength: 80, placeholder: "Ej. Penicilina" })}
       </div>
       <p className="text-[11px] text-slate-500">Tipo de sangre y alergias son opcionales: solo se ponen si quieres que vengan en tu gafete.</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {campo("curp", "CURP (si te la sabes)", { maxLength: 18, autoCapitalize: "characters", placeholder: "18 letras y números" })}
+        {campo("nss", "NSS (si te lo sabes)", { maxLength: 14, inputMode: "numeric", placeholder: "11 números" })}
+      </div>
+      <p className="text-[11px] text-slate-500">La CURP y el NSS no se imprimen en el gafete; solo los ve Compras.</p>
       <button type="submit" disabled={busy} className="w-full rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{busy ? "Guardando…" : "Guardar datos"}</button>
       {msg && <p className={`text-sm font-semibold ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.t}</p>}
     </form>
@@ -206,5 +234,47 @@ export function GafeteInstitucional({ personas }: { personas: number }) {
         <p className="text-xs text-slate-500">Se imprime a doble cara: 6 por hoja carta, la hoja de vueltas va en espejo para que cada vuelta caiga detrás de su frente (voltear por el lado largo).</p>
       </div>
     </div>
+  );
+}
+
+/** Alta de un colaborador sin portal (supervisor de almacen, gerente o comprador). Queda tambien en Vacaciones. */
+export function AgregarSinPortal({ puestos }: { puestos: readonly string[] }) {
+  const router = useRouter();
+  const [abierto, setAbierto] = useState(false);
+  const [nombre, setNombre] = useState("");
+  const [puesto, setPuesto] = useState<string>(puestos[0] ?? "Auxiliar de Almacén");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!abierto) return <button type="button" onClick={() => setAbierto(true)} className="rounded-md border border-brand-600 px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">+ Agregar persona sin portal</button>;
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await gafeteExternoAltaAction(nombre, puesto);
+        setBusy(false);
+        if (!r.ok) return setError(r.error ?? "No se pudo dar de alta.");
+        setNombre("");
+        setAbierto(false);
+        router.refresh();
+      }}
+    >
+      <label className="text-sm">
+        <span className="font-semibold text-slate-700">Nombre completo</span>
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={120} autoFocus className="mt-1 block w-64 rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+      </label>
+      <label className="text-sm">
+        <span className="font-semibold text-slate-700">Puesto</span>
+        <select value={puesto} onChange={(e) => setPuesto(e.target.value)} className="mt-1 block rounded-md border border-slate-300 px-2 py-2 text-base sm:text-sm">
+          {puestos.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </label>
+      <button type="submit" disabled={busy || nombre.trim().length < 3} className="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{busy ? "Guardando…" : "Dar de alta"}</button>
+      <button type="button" onClick={() => setAbierto(false)} className="px-2 py-2 text-sm text-slate-500">Cancelar</button>
+      {error && <p className="w-full text-sm font-semibold text-red-700">{error}</p>}
+      <p className="w-full text-xs text-slate-500">Le sale también a la gerente en Vacaciones para que capture su fecha de ingreso y días.</p>
+    </form>
   );
 }

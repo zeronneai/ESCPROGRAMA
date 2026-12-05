@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const CATEGORIAS_DOC = ["Política", "Valores", "Manual", "Procedimiento", "Instructivo", "Formato", "Organigrama", "Registro", "Otro"] as const;
+export const CATEGORIAS_DOC = ["Política", "Valores", "Manual", "Procedimiento", "Instructivo", "Formato", "Organigrama", "Descripción de puesto", "Registro", "Otro"] as const;
 export type CategoriaDoc = (typeof CATEGORIAS_DOC)[number];
 
 export interface DocumentoRow {

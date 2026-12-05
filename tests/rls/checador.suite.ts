@@ -60,5 +60,68 @@ export function checadorSuite() {
       expect((await q(yo, "select datos from public.gafetes_todos() where id=$1", [otro.id])).rows[0].datos).toEqual({ emergencia_nombre: "Ana", emergencia_telefono: "614 123 4567", sangre: "O+" });
       await q("postgres", "delete from public.checador_rostros where profile_id = any($1)", [[yo.id, otro.id]]);
     });
+
+    it("gafetes de gente sin portal (supervisor de almacen), puestos oficiales, CURP y NSS, y checar con QR", async () => {
+      const anon: Actor = { id: "", role: "anon" };
+      const sup = await persona("supervisor_almacen", "Sup Gafetes");
+      const alm = await persona("almacen", "Aux Gafetes");
+      const ven = await persona("vendedor", "Ven Gafetes");
+      const ger = await persona("gerente", "Ger Gafetes");
+      const comp = await persona("comprador", "Comp Gafetes");
+      expect(await failure(q(ven, "select public.gafete_externo_alta('Juan Cargador','Chofer Repartidor')"))).toMatch(/supervisor/);
+      const ext = (await q(sup, "select public.gafete_externo_alta('Juan Cargador Test','Chofer Repartidor') id")).rows[0].id;
+      // La gerente lo ve en Vacaciones (misma lista) sin fecha de ingreso.
+      const rh = (await q(ger, "select nombre, puesto, jefe_rol, fecha_ingreso from public.rrhh_empleados where id=$1", [ext])).rows[0];
+      expect(rh).toMatchObject({ nombre: "Juan Cargador Test", puesto: "Chofer Repartidor", jefe_rol: "supervisor_almacen", fecha_ingreso: null });
+      const mios = (await q(sup, "select * from public.gafetes_personas()")).rows;
+      expect(mios.find((x) => x.id === ext)).toMatchObject({ sin_portal: true, puesto: "Chofer Repartidor", falta_ingreso: true, alta_por: "Sup Gafetes" });
+      expect(mios.find((x) => x.id === alm.id)).toMatchObject({ sin_portal: false, puesto: "Auxiliar de Almacén" });
+      expect(mios.some((x) => x.id === ven.id)).toBe(false);
+      expect(await failure(q(ven, "select * from public.gafetes_personas()"))).toMatch(/permiso/);
+      const todos = (await q(comp, "select * from public.gafetes_personas()")).rows;
+      expect(todos.find((x) => x.id === ven.id).puesto).toBe("Ventas Comercial");
+      expect(todos.find((x) => x.id === ger.id).puesto).toBe("Gerente General");
+      // Puestos: la gerente cualquiera; el supervisor solo Auxiliar/Chofer de su gente; nadie el suyo.
+      await q(ger, "select public.gafete_puesto_guardar($1, 'Asesor de Ventas Telemarketing')", [ven.id]);
+      expect((await q(comp, "select puesto from public.gafetes_personas() where id=$1", [ven.id])).rows[0].puesto).toBe("Asesor de Ventas Telemarketing");
+      expect(await failure(q(sup, "select public.gafete_puesto_guardar($1, 'Ventas Comercial')", [ven.id]))).toMatch(/gerente/);
+      expect(await failure(q(sup, "select public.gafete_puesto_guardar($1, 'Gerente General')", [alm.id]))).toMatch(/Auxiliar/);
+      await q(sup, "select public.gafete_puesto_guardar($1, 'Chofer Repartidor')", [alm.id]);
+      expect(await failure(q(ven, "select public.gafete_puesto_guardar($1, 'Gerente General')", [ven.id]))).toMatch(/gerente/);
+      expect(await failure(q(ven, "select public.gafete_puesto_guardar($1, 'Inventado')", [alm.id]))).toMatch(/gerente/);
+      // Foto y datos (con CURP y NSS) del sin portal, por su supervisor.
+      await q(sup, "select public.gafete_foto_guardar($1, 'data:image/jpeg;base64,AA')", [ext]);
+      await q(sup, "select public.gafete_datos_guardar($1, $2::jsonb)", [ext, JSON.stringify({ emergencia_telefono: "614 1", curp: "gome800101hchrrn09", nss: "1234-56-78901" })]);
+      expect(await failure(q(sup, "select public.gafete_datos_guardar($1, $2::jsonb)", [ext, JSON.stringify({ curp: "XXX" })]))).toMatch(/CURP/);
+      expect(await failure(q(sup, "select public.gafete_datos_guardar($1, $2::jsonb)", [ext, JSON.stringify({ nss: "123" })]))).toMatch(/NSS/);
+      expect(await failure(q(ven, "select public.gafete_foto_guardar($1, null)", [ext]))).toMatch(/supervisor/);
+      const g = (await q(comp, "select * from public.gafetes_personas() where id=$1", [ext])).rows[0];
+      expect(g.datos).toEqual({ emergencia_telefono: "614 1", curp: "GOME800101HCHRRN09", nss: "12345678901" });
+      // Checa con QR y registra rostro igual que todos.
+      const r = (await q(anon, "select public.checador_qr($1) r", [g.token])).rows[0].r;
+      expect(r).toMatchObject({ nombre: "Juan Cargador Test", tipo: "entrada", rostro: false });
+      expect((await q(anon, "select public.checador_registrar_rostro($1, $2::jsonb) r", [g.token, JSON.stringify([huella(5), huella(5.01), huella(4.99)])])).rows[0].r.ok).toBe(true);
+      await q("postgres", "update public.checador_registros set at = at - interval '2 minutes' where empleado_id = $1", [ext]);
+      expect((await q(anon, "select public.checador_rostro($1::float8[]) r", [huella(5.003)])).rows[0].r).toMatchObject({ nombre: "Juan Cargador Test", tipo: "salida" });
+      expect((await q(sup, "select count(*)::int n from public.checador_registros where empleado_id=$1", [ext])).rows[0].n).toBe(2);
+      expect((await q(ven, "select count(*)::int n from public.checador_registros where empleado_id=$1", [ext])).rows[0].n).toBe(0);
+      await q("postgres", "delete from public.checador_rostros where empleado_id = $1", [ext]);
+    });
+
+    it("descripciones de puesto: las suben SGI, director y gerente; todos las ven; nadie mas", async () => {
+      const ger = await persona("gerente", "Ger Org");
+      const ceo = await persona("ceo", "Ceo Org");
+      const ven = await persona("vendedor", "Ven Org");
+      const ins = (a: Actor, cat: string) =>
+        q(a, "insert into public.documentos (titulo, categoria, path, nombre_archivo, puesto) values ($1, $2, 'puestos/x/a.pdf', 'a.pdf', 'Comprador') returning id", ["Descripción de puesto: Comprador", cat]);
+      const d1 = (await ins(ger, "Descripción de puesto")).rows[0].id;
+      await ins(ceo, "Descripción de puesto");
+      expect(await failure(ins(ger, "Manual"))).toMatch(/row-level/);
+      expect(await failure(ins(ven, "Descripción de puesto"))).toMatch(/row-level/);
+      expect((await q(ven, "select puesto from public.documentos where id=$1", [d1])).rows[0].puesto).toBe("Comprador");
+      await q("postgres", "alter table public.documentos disable trigger documentos_no_delete");
+      await q("postgres", "delete from public.documentos where puesto='Comprador' and path='puestos/x/a.pdf'");
+      await q("postgres", "alter table public.documentos enable trigger documentos_no_delete");
+    });
   });
 }

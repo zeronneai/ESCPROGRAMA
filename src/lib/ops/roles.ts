@@ -3,15 +3,15 @@ import type { Rol } from "@/lib/auth/route-guard";
 export const ROL_LABEL: Record<Rol, string> = {
   vendedor: "Vendedor",
   comprador: "Comprador",
-  jefe_ventas: "Jefa de ventas",
-  gerente: "Gerente",
-  coordinador_iso: "Coordinador ISO",
+  jefe_ventas: "Supervisor de ventas",
+  gerente: "Gerente general",
+  coordinador_iso: "Coordinador SGI",
   marketplaces: "Marketplaces",
-  almacen: "Almacén",
-  supervisor_almacen: "Supervisor de almacén",
-  supervisor_finanzas: "Supervisor de finanzas",
-  aux_finanzas: "Auxiliar de administración y finanzas",
-  ceo: "CEO",
+  almacen: "Auxiliar de almacén",
+  supervisor_almacen: "Supervisor de almacén y logística",
+  supervisor_finanzas: "Supervisor administrativo",
+  aux_finanzas: "Auxiliar administrativo",
+  ceo: "Director general",
 };
 
 /** Almacen: el auxiliar y el supervisor califican lo recibido de los proveedores. */

@@ -13,8 +13,8 @@ export default async function MiGafete() {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("mi_gafete");
   if (error) return <Card className="border-amber-200 bg-amber-50 text-sm text-amber-900">Falta correr la actualización 0126 en la base de datos.</Card>;
-  const d = data as { id: string; nombre: string; rol: keyof typeof ROL_LABEL; token: string; rostro: boolean; foto?: string | null; datos?: Record<string, string> | null };
-  const g: Gafete = { id: d.id, nombre: d.nombre, puesto: ROL_LABEL[d.rol] ?? d.rol, token: d.token, rostro: d.rostro, foto: d.foto ?? null, datos: d.datos ?? null };
+  const d = data as { id: string; nombre: string; rol: keyof typeof ROL_LABEL; puesto?: string | null; token: string; rostro: boolean; foto?: string | null; datos?: Record<string, string> | null };
+  const g: Gafete = { id: d.id, nombre: d.nombre, puesto: d.puesto ?? ROL_LABEL[d.rol] ?? d.rol, token: d.token, rostro: d.rostro, foto: d.foto ?? null, datos: d.datos ?? null };
   return (
     <div className="space-y-5">
       <PageHeader title="Mi gafete" subtitle="Tu código QR es único: con él checas tu entrada y salida. Sube tu foto y llena tus datos; el gafete impreso te lo entrega Compras." />
@@ -27,7 +27,7 @@ export default async function MiGafete() {
           <p>1. En el checador de la entrada pica <b>“Con gafete”</b> y enseña el QR a la cámara.</p>
           <p>2. La primera vez, después de checar con el gafete, te ofrece <b>registrar tu rostro</b>. Así, si un día lo olvidas, picas <b>“Con rostro”</b>.</p>
           <p>3. La primera checada del día es tu entrada y la siguiente tu salida.</p>
-          <p className="pt-1 text-xs text-slate-500">{g.rostro ? "✓ Ya tienes tu rostro registrado." : "Todavía no registras tu rostro."}{u.rol === "comprador" && <> · <Link href="/comprador/gafetes" className="font-semibold text-brand-700 underline">Ver todos los gafetes</Link></>}</p>
+          <p className="pt-1 text-xs text-slate-500">{g.rostro ? "✓ Ya tienes tu rostro registrado." : "Todavía no registras tu rostro."}{u.rol === "comprador" && <> · <Link href="/gafetes" className="font-semibold text-brand-700 underline">Ver todos los gafetes</Link></>}</p>
         </Card>
       </div>
     </div>

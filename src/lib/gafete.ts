@@ -20,17 +20,18 @@ function logoData(): Promise<string> {
   return logo;
 }
 
-/** Parte el nombre en maximo 2 renglones. */
-function renglones(nombre: string, max = 18): string[] {
-  const ps = nombre.trim().split(/\s+/);
+/** Parte el puesto en renglones que quepan (midiendo con el espaciado entre letras). */
+function envolverPuesto(t: string, px: number, ancho: (t: string, px: number) => number): string[] {
   const out: string[] = [];
   let cur = "";
-  for (const p of ps) {
-    if ((cur + " " + p).trim().length > max && cur) { out.push(cur); cur = p; } else cur = (cur + " " + p).trim();
+  for (const p of t.split(" ")) {
+    const prueba = cur ? `${cur} ${p}` : p;
+    if (ancho(prueba, px) > 470 && cur) { out.push(cur); cur = p; } else cur = prueba;
   }
   if (cur) out.push(cur);
-  return out.length > 2 ? [out[0], out.slice(1).join(" ")] : out;
+  return out;
 }
+
 
 /**
  * Diseno comun: banda azul arriba con un espacio libre para la perforacion del portagafete (la ranura se
@@ -53,9 +54,28 @@ export async function gafeteSvg({ nombre, puesto, token, foto }: { nombre: strin
   const qr = await QR.toString(`ESC-CHK:${token}`, { type: "svg", errorCorrectionLevel: "M", margin: 0, color: { dark: "#0f172a", light: "#ffffff" } });
   const qrInner = qr.replace(/^[\s\S]*?<svg[^>]*viewBox="([^"]+)"[^>]*>/, (_m, vb) => `<svg x="175" y="582" width="190" height="190" viewBox="${vb}" shape-rendering="crispEdges">`);
   const lg = await logoData();
-  const lineas = renglones(nombre);
-  const tam = lineas.some((l) => l.length > 15) ? 36 : 42;
-  const yNombre = lineas.length > 1 ? 462 : 476;
+  // Nombre y puesto: se buscan los tamanos mas grandes que quepan (ancho 470 y alto entre la foto y el QR).
+  const P = puesto.toUpperCase();
+  const anchoPuesto = (t: string, px: number) => medir(t, px, "700") + Math.max(0, t.length - 1) * px * 0.12;
+  let lineas: string[] = [nombre];
+  let tam = 42;
+  let pLineas: string[] = [P];
+  let ps = 20;
+  // Primero se busca que el puesto quede de 16 o mas (legible impreso); si no cabe, se baja.
+  fuera: for (const minPs of [16, 13]) {
+    for (tam = 42; tam >= 26; tam -= 2) {
+      lineas = envolver(nombre, tam, "800", 470);
+      if (lineas.length > 2) continue;
+      for (ps = 20; ps >= minPs; ps -= 1) {
+        pLineas = anchoPuesto(P, ps) <= 470 ? [P] : envolverPuesto(P, ps, anchoPuesto);
+        if (pLineas.length > 2 || pLineas.some((l) => anchoPuesto(l, ps) > 470)) continue;
+        if (lineas.length * tam * 1.08 + 10 + pLineas.length * ps * 1.3 <= 128) break fuera;
+      }
+    }
+  }
+  const alto = lineas.length * tam * 1.08 + 10 + pLineas.length * ps * 1.3;
+  const yNombre = 438 + (132 - alto) / 2 + tam * 0.85;
+  const yPuesto = yNombre + (lineas.length - 1) * tam * 1.08 + 10 + ps * 1.15;
   const u = uid();
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
   ${defs(u)}
@@ -75,8 +95,8 @@ export async function gafeteSvg({ nombre, puesto, token, foto }: { nombre: strin
       <path d="M184 420C192 364 228 344 270 344C312 344 348 364 356 420Z" fill="#94a3b8"/>`}
     </g>
     <circle cx="270" cy="318" r="98" fill="none" stroke="#2563eb" stroke-width="5"/>
-    ${lineas.map((l, i) => `<text x="270" y="${yNombre + i * (tam + 4)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${tam}" font-weight="800" fill="#0f172a">${esc(l)}</text>`).join("")}
-    <text x="270" y="${yNombre + (lineas.length - 1) * (tam + 4) + 38}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" letter-spacing="3" fill="#2563eb">${esc(puesto.toUpperCase())}</text>
+    ${lineas.map((l, i) => `<text x="270" y="${(yNombre + i * tam * 1.08).toFixed(1)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${tam}" font-weight="800" fill="#0f172a">${esc(l)}</text>`).join("")}
+    ${pLineas.map((l, i) => `<text x="270" y="${(yPuesto + i * ps * 1.3).toFixed(1)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${ps}" font-weight="700" letter-spacing="${(ps * 0.12).toFixed(1)}" fill="#2563eb">${esc(l)}</text>`).join("")}
     <rect x="160" y="567" width="220" height="220" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="3"/>
     ${qrInner}
     <text x="270" y="808" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#64748b">Checa tu entrada con este código · ${esc(token.slice(-6))}</text>
@@ -268,7 +288,7 @@ export async function institucionalSvg(lado: "frente" | "vuelta"): Promise<strin
   return marco("Nuestra esencia", cuerpo, "ESC REPRESENTACIONES · RFC ERE060228NLA");
 }
 
-export interface DatosVuelta { emergencia_nombre?: string; emergencia_parentesco?: string; emergencia_telefono?: string; sangre?: string; alergias?: string }
+export interface DatosVuelta { emergencia_nombre?: string; emergencia_parentesco?: string; emergencia_telefono?: string; sangre?: string; alergias?: string; curp?: string; nss?: string }
 export const EMPRESA = { nombre: "ESC Representaciones", rfc: "ERE060228NLA", direccion: "Ave. Heroico Colegio Militar No. 5910-C, Col. Nombre de Dios, C.P. 31105, Chihuahua, Chih., México", telefono: "(614) 424-6200", web: "www.elsauz.com" };
 
 /** Vuelta del gafete personal: datos de la persona (contacto de emergencia) y de la empresa. */
