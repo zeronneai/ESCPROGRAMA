@@ -42,7 +42,7 @@ export default async function Gafetes() {
       </Card>
       <Card className="space-y-3 p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Fondo de pantalla</h2>
-        <p className="text-sm text-slate-600">Para las computadoras de la oficina: misión, visión y valores. Descárgalo y ponlo como fondo de escritorio.</p>
+        <p className="text-sm text-slate-600">Para las computadoras y celulares: política de calidad y objetivos generales (con la misión y los valores abajo). Descárgalo y ponlo como fondo.</p>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/fondos/fondo-esc-escritorio.jpg" alt="Fondo de pantalla ESC" className="w-full max-w-3xl rounded-xl ring-1 ring-slate-200" />
         <div className="flex flex-wrap gap-2 text-sm">
