@@ -19,7 +19,7 @@ export default async function Gafetes() {
     supabase.from("checador_registros").select("id, profile_id, tipo, metodo, at, distancia, profiles(nombre)").order("at", { ascending: false }).limit(60),
   ]);
   if (g.error) return <Card className="border-amber-200 bg-amber-50 text-sm text-amber-900">Falta correr la actualización 0126 en la base de datos.</Card>;
-  const gafetes: Gafete[] = ((g.data ?? []) as { id: string; nombre: string; rol: keyof typeof ROL_LABEL; token: string; rostro: boolean }[]).map((x) => ({ ...x, puesto: ROL_LABEL[x.rol] ?? x.rol }));
+  const gafetes: Gafete[] = ((g.data ?? []) as { id: string; nombre: string; rol: keyof typeof ROL_LABEL; token: string; rostro: boolean; foto: string | null }[]).map((x) => ({ ...x, puesto: ROL_LABEL[x.rol] ?? x.rol }));
   const registros = (reg.data ?? []) as unknown as { id: number; tipo: string; metodo: string; at: string; profiles: { nombre: string } | null }[];
   return (
     <div className="space-y-5">
@@ -29,10 +29,10 @@ export default async function Gafetes() {
         actions={<div className="flex flex-wrap gap-2"><Link href="/pantalla/checador" target="_blank" className="rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Abrir checador ↗</Link><ImprimirTodos gafetes={gafetes} /></div>}
       />
       <Card className="border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-        <b>Prueba:</b> la foto es simulada. Abre el checador en un celular o tableta (es una página sin contraseña, como la de las metas), checa con tu gafete y registra tu rostro.
+        <b>Fotos:</b> cada quien sube la suya en “Mi gafete”, o tú la subes aquí con “Subir foto”. Mientras no haya foto sale una silueta. Abre el checador en un celular o tableta (es una página sin contraseña, como la de las metas), checa con tu gafete y registra tu rostro.
       </Card>
       <div className="flex flex-wrap gap-5">
-        {gafetes.map((x) => <GafeteCard key={x.id} g={x} />)}
+        {gafetes.map((x) => <GafeteCard key={x.id} g={x} editable />)}
       </div>
       <Card className="p-4">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Checadas</h2>

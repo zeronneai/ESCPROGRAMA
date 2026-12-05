@@ -136,6 +136,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 119 | `0124_portal_sencillo.sql` | Portal sencillo (José Ortiz): solo ve los pagos que la jefa le avisa, pone el folio o sube el PDF y guarda; si falta la comisión, la pone la jefa. El comprador lo prende en Usuarios. |
 | 120 | `0125_mapa_clientes.sql` | Mapa de clientes por vendedor en el Resumen de ventas: ubicación de cada cliente (Google Maps) y tipo de empresa investigado en internet; los clientes nuevos se ubican solos. |
 | 121 | `0126_checador_gafetes.sql` | Gafetes con QR único por persona y checador de prueba (/pantalla/checador) con gafete o rostro; registra fecha, hora, quién y entrada/salida. |
+| 122 | `0127_gafete_foto.sql` | Foto del gafete: cada quien sube la suya en “Mi gafete” y el comprador puede subir la de cualquiera. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

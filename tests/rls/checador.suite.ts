@@ -44,6 +44,15 @@ export function checadorSuite() {
       expect((await q(otro, "select * from public.checador_registros where profile_id=$1", [yo.id])).rowCount).toBe(0);
       expect((await q(yo, "select * from public.checador_registros where profile_id=$1", [otro.id])).rowCount).toBeGreaterThan(0);
       expect((await q(anon, "select * from public.checador_hoy()")).rowCount).toBeGreaterThan(0);
+      // Foto: cada quien la suya; el comprador la de cualquiera.
+      const foto = "data:image/jpeg;base64,AAAA";
+      await q(otro, "select public.gafete_foto_guardar($1, $2)", [otro.id, foto]);
+      expect(await failure(q(otro, "select public.gafete_foto_guardar($1, $2)", [yo.id, foto]))).toMatch(/comprador/);
+      expect(await failure(q(otro, "select public.gafete_foto_guardar($1, $2)", [otro.id, "http://x"]))).toMatch(/válida/);
+      await q(yo, "select public.gafete_foto_guardar($1, $2)", [otro.id, null]);
+      await q(yo, "select public.gafete_foto_guardar($1, $2)", [yo.id, foto]);
+      expect((await q(yo, "select public.mi_gafete() g")).rows[0].g.foto).toBe(foto);
+      expect((await q(yo, "select foto from public.gafetes_todos() where id=$1", [otro.id])).rows[0].foto).toBeNull();
       await q("postgres", "delete from public.checador_rostros where profile_id = any($1)", [[yo.id, otro.id]]);
     });
   });
