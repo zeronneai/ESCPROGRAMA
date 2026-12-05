@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { beep } from "@/components/almacen/escaner";
 import { cargarRostro, detectar } from "@/lib/rostro";
 import { createClient } from "@/lib/supabase/client";
@@ -58,7 +58,9 @@ function useCamara(activa: boolean, frente: boolean) {
  * el rostro. Despues de checar con el gafete, la persona puede registrar su rostro para cuando lo olvide.
  */
 export function KioscoChecador() {
-  const supabase = useRef(createClient()).current;
+  // El cliente se crea en el navegador (no al armar la pagina en el servidor).
+  const sb = useRef<ReturnType<typeof createClient> | null>(null);
+  const supabase = useMemo(() => ({ rpc: (f: string, a?: Record<string, unknown>) => (sb.current ??= createClient()).rpc(f, a) }), []);
   const [modo, setModo] = useState<Modo>("inicio");
   const [frente, setFrente] = useState(true);
   const [res, setRes] = useState<Resultado | null>(null);
