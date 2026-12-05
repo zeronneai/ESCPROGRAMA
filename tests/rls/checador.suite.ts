@@ -53,6 +53,11 @@ export function checadorSuite() {
       await q(yo, "select public.gafete_foto_guardar($1, $2)", [yo.id, foto]);
       expect((await q(yo, "select public.mi_gafete() g")).rows[0].g.foto).toBe(foto);
       expect((await q(yo, "select foto from public.gafetes_todos() where id=$1", [otro.id])).rows[0].foto).toBeNull();
+      // Datos de la vuelta.
+      await q(otro, "select public.gafete_datos_guardar($1, $2::jsonb)", [otro.id, JSON.stringify({ emergencia_nombre: "  Ana ", emergencia_telefono: "614 123 4567", sangre: "O+", alergias: "" })]);
+      expect(await failure(q(otro, "select public.gafete_datos_guardar($1, $2::jsonb)", [otro.id, JSON.stringify({ sangre: "Z" })]))).toMatch(/sangre/);
+      expect(await failure(q(otro, "select public.gafete_datos_guardar($1, $2::jsonb)", [yo.id, "{}"]))).toMatch(/comprador/);
+      expect((await q(yo, "select datos from public.gafetes_todos() where id=$1", [otro.id])).rows[0].datos).toEqual({ emergencia_nombre: "Ana", emergencia_telefono: "614 123 4567", sangre: "O+" });
       await q("postgres", "delete from public.checador_rostros where profile_id = any($1)", [[yo.id, otro.id]]);
     });
   });

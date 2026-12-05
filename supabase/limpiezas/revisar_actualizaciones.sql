@@ -1,4 +1,4 @@
--- Revisa que actualizaciones (0059 a 0127) ya estan corridas en la base.
+-- Revisa que actualizaciones (0059 a 0128) ya estan corridas en la base.
 -- Pegalo en el SQL Editor de Supabase y presiona Run. No cambia nada, solo consulta.
 select actualizacion,
        case when ya then 'Ya está corrida' else 'FALTA correrla' end as estado
@@ -71,6 +71,7 @@ from (values
   ('0124 Portal sencillo', exists (select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='portal_sencillo')),
   ('0125 Mapa de clientes', exists (select 1 from pg_proc where proname='mapa_clientes')),
   ('0126 Gafetes y checador', exists (select 1 from pg_proc where proname='checador_qr')),
-  ('0127 Foto del gafete', exists (select 1 from pg_proc where proname='gafete_foto_guardar'))
+  ('0127 Foto del gafete', exists (select 1 from pg_proc where proname='gafete_foto_guardar')),
+  ('0128 Vuelta del gafete', exists (select 1 from pg_proc where proname='gafete_datos_guardar'))
 ) as x(actualizacion, ya)
 order by actualizacion;

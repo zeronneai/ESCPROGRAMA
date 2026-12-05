@@ -137,6 +137,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 120 | `0125_mapa_clientes.sql` | Mapa de clientes por vendedor en el Resumen de ventas: ubicación de cada cliente (Google Maps) y tipo de empresa investigado en internet; los clientes nuevos se ubican solos. |
 | 121 | `0126_checador_gafetes.sql` | Gafetes con QR único por persona y checador de prueba (/pantalla/checador) con gafete o rostro; registra fecha, hora, quién y entrada/salida. |
 | 122 | `0127_gafete_foto.sql` | Foto del gafete: cada quien sube la suya en “Mi gafete” y el comprador puede subir la de cualquiera. |
+| 123 | `0128_gafete_vuelta.sql` | Vuelta del gafete: contacto de emergencia (y opcional sangre y alergias) que llena cada quien en “Mi gafete”. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

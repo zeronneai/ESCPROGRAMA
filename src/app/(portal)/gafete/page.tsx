@@ -13,13 +13,13 @@ export default async function MiGafete() {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("mi_gafete");
   if (error) return <Card className="border-amber-200 bg-amber-50 text-sm text-amber-900">Falta correr la actualización 0126 en la base de datos.</Card>;
-  const d = data as { id: string; nombre: string; rol: keyof typeof ROL_LABEL; token: string; rostro: boolean; foto?: string | null };
-  const g: Gafete = { id: d.id, nombre: d.nombre, puesto: ROL_LABEL[d.rol] ?? d.rol, token: d.token, rostro: d.rostro, foto: d.foto ?? null };
+  const d = data as { id: string; nombre: string; rol: keyof typeof ROL_LABEL; token: string; rostro: boolean; foto?: string | null; datos?: Record<string, string> | null };
+  const g: Gafete = { id: d.id, nombre: d.nombre, puesto: ROL_LABEL[d.rol] ?? d.rol, token: d.token, rostro: d.rostro, foto: d.foto ?? null, datos: d.datos ?? null };
   return (
     <div className="space-y-5">
       <PageHeader title="Mi gafete" subtitle="Tu código QR es único: con él checas tu entrada y salida. Si lo olvidas, puedes checar con tu rostro." />
-      <div className="grid gap-6 md:grid-cols-[auto,1fr]">
-        <GafeteCard g={g} grande editable />
+      <div className="space-y-6">
+        <GafeteCard g={g} grande editable conDatos />
         <Card className="space-y-2 text-sm text-slate-700">
           <p className="font-semibold text-slate-900">Tu foto</p>
           <p>Pica <b>“Subir foto”</b>: en el celular puedes tomarte una selfie ahí mismo. Que se vea tu cara de frente, con buena luz y fondo liso. Se recorta cuadrada sola.</p>
