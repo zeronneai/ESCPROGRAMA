@@ -179,7 +179,7 @@ function DatosForm({ g, onGuardado, compacto }: { g: Gafete; onGuardado: (d: Dat
         {campo("curp", "CURP (si te la sabes)", { maxLength: 18, autoCapitalize: "characters", placeholder: "18 letras y números" })}
         {campo("nss", "NSS (si te lo sabes)", { maxLength: 14, inputMode: "numeric", placeholder: "11 números" })}
       </div>
-      <p className="text-[11px] text-slate-500">La CURP y el NSS no se imprimen en el gafete; solo los ve Compras.</p>
+      <p className="text-[11px] text-slate-500">La CURP y el NSS se imprimen en la vuelta del gafete, abajo del contacto de emergencia, para mayor seguridad en caso de un accidente o una emergencia médica.</p>
       <button type="submit" disabled={busy} className="w-full rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">{busy ? "Guardando…" : "Guardar datos"}</button>
       {msg && <p className={`text-sm font-semibold ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.t}</p>}
     </form>

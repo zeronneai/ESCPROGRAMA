@@ -298,14 +298,19 @@ export async function vueltaSvg({ nombre, datos }: { nombre: string; datos?: Dat
     `<text x="40" y="${y}" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5" fill="#64748b">${esc(etiqueta.toUpperCase())}</text>
      <text x="40" y="${y + (grande ? 34 : 29)}" font-family="Arial, Helvetica, sans-serif" font-size="${grande ? 30 : 23}" font-weight="${grande ? 800 : 700}" fill="${valor ? "#0f172a" : "#cbd5e1"}">${esc(valor || "________________")}</text>`;
   const emergencia = `
-    <rect x="22" y="200" width="${W - 44}" height="318" rx="20" fill="#fef2f2" stroke="#fecaca" stroke-width="3"/>
-    <text x="270" y="238" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="800" fill="#b91c1c">EN CASO DE EMERGENCIA AVISAR A</text>
-    ${fila(272, "Nombre", d.emergencia_nombre)}
-    ${fila(342, "Parentesco", d.emergencia_parentesco)}
-    ${fila(412, "Teléfono", d.emergencia_telefono, true)}
-    <line x1="40" y1="466" x2="${W - 40}" y2="466" stroke="#fecaca" stroke-width="2"/>
-    <text x="40" y="498" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#7f1d1d">Sangre: ${esc(d.sangre || "___")}</text>
-    <text x="170" y="498" font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#7f1d1d">Alergias: ${esc((d.alergias || "ninguna registrada").slice(0, 34))}</text>`;
+    <rect x="22" y="196" width="${W - 44}" height="300" rx="20" fill="#fef2f2" stroke="#fecaca" stroke-width="3"/>
+    <text x="270" y="232" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="800" fill="#b91c1c">EN CASO DE EMERGENCIA AVISAR A</text>
+    ${fila(264, "Nombre", d.emergencia_nombre)}
+    ${fila(330, "Parentesco", d.emergencia_parentesco)}
+    ${fila(394, "Teléfono", d.emergencia_telefono, true)}
+    <line x1="40" y1="446" x2="${W - 40}" y2="446" stroke="#fecaca" stroke-width="2"/>
+    <text x="40" y="476" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#7f1d1d">Sangre: ${esc(d.sangre || "___")}</text>
+    <text x="170" y="476" font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#7f1d1d">Alergias: ${esc((d.alergias || "ninguna registrada").slice(0, 34))}</text>
+    <rect x="22" y="508" width="${W - 44}" height="78" rx="16" fill="#f8fafc" stroke="#e2e8f0" stroke-width="3"/>
+    <text x="40" y="536" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">CURP</text>
+    <text x="40" y="566" font-family="'Courier New', monospace" font-size="20" font-weight="700" fill="${d.curp ? "#0f172a" : "#cbd5e1"}">${esc(d.curp || "__________________")}</text>
+    <text x="350" y="536" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">NSS</text>
+    <text x="350" y="566" font-family="'Courier New', monospace" font-size="20" font-weight="700" fill="${d.nss ? "#0f172a" : "#cbd5e1"}">${esc(d.nss || "___________")}</text>`;
   const empresa = componer(
     [
       { t: "texto", texto: "Este gafete es personal e intransferible y debe portarse a la vista dentro de las instalaciones y con clientes." },
@@ -313,7 +318,7 @@ export async function vueltaSvg({ nombre, datos }: { nombre: string; datos?: Dat
       { t: "texto", texto: `${EMPRESA.nombre} (RFC ${EMPRESA.rfc}), ${EMPRESA.direccion}.` },
       { t: "texto", texto: `Tel. ${EMPRESA.telefono} · ${EMPRESA.web}`, fuerte: true, centrado: true },
     ],
-    32, 534, W - 64, H - 34 - 534 - 14, 18, "#334155",
+    32, 600, W - 64, H - 34 - 600 - 12, 17, "#334155",
   );
   return marco(nombre.split(/\s+/).slice(0, 2).join(" "), emergencia + empresa, "ESC REPRESENTACIONES");
 }
