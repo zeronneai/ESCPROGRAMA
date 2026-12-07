@@ -43,7 +43,7 @@ function defs(u: string) {
     <linearGradient id="b-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
     <linearGradient id="f-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2e8f0"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient>
     <clipPath id="t-${u}"><rect width="${W}" height="${H}" rx="30"/></clipPath>
-    <clipPath id="c-${u}"><circle cx="270" cy="318" r="98"/></clipPath>
+    <clipPath id="c-${u}"><circle cx="270" cy="306" r="122"/></clipPath>
   </defs>`;
 }
 const logoImg = (lg: string, x: number, y: number, w: number, h: number) =>
@@ -69,12 +69,12 @@ export async function gafeteSvg({ nombre, puesto, token, foto }: { nombre: strin
       for (ps = 20; ps >= minPs; ps -= 1) {
         pLineas = anchoPuesto(P, ps) <= 470 ? [P] : envolverPuesto(P, ps, anchoPuesto);
         if (pLineas.length > 2 || pLineas.some((l) => anchoPuesto(l, ps) > 470)) continue;
-        if (lineas.length * tam * 1.08 + 10 + pLineas.length * ps * 1.3 <= 128) break fuera;
+        if (lineas.length * tam * 1.08 + 10 + pLineas.length * ps * 1.3 <= 120) break fuera;
       }
     }
   }
   const alto = lineas.length * tam * 1.08 + 10 + pLineas.length * ps * 1.3;
-  const yNombre = 438 + (132 - alto) / 2 + tam * 0.85;
+  const yNombre = 444 + (122 - alto) / 2 + tam * 0.85;
   const yPuesto = yNombre + (lineas.length - 1) * tam * 1.08 + 10 + ps * 1.15;
   const u = uid();
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
@@ -84,17 +84,17 @@ export async function gafeteSvg({ nombre, puesto, token, foto }: { nombre: strin
     <path d="M0 0H${W}V262C400 300 140 230 0 284Z" fill="url(#b-${u})"/>
     <path d="M0 284C140 230 400 300 ${W} 262V276C400 314 140 244 0 298Z" fill="#93c5fd" opacity="0.55"/>
     ${RANURA}
-    <rect x="160" y="92" width="220" height="70" rx="14" fill="#ffffff"/>
-    ${logoImg(lg, 174, 101, 192, 52)}
-    <circle cx="270" cy="318" r="108" fill="#ffffff"/>
+    <rect x="166" y="66" width="208" height="62" rx="14" fill="#ffffff"/>
+    ${logoImg(lg, 178, 73, 184, 48)}
+    <circle cx="270" cy="306" r="132" fill="#ffffff"/>
     <g clip-path="url(#c-${u})">
       ${foto
-        ? `<image href="${foto}" xlink:href="${foto}" x="172" y="220" width="196" height="196" preserveAspectRatio="xMidYMid slice"/>`
-        : `<rect x="160" y="210" width="220" height="220" fill="url(#f-${u})"/>
-      <circle cx="270" cy="296" r="42" fill="#94a3b8"/>
-      <path d="M184 420C192 364 228 344 270 344C312 344 348 364 356 420Z" fill="#94a3b8"/>`}
+        ? `<image href="${foto}" xlink:href="${foto}" x="148" y="184" width="244" height="244" preserveAspectRatio="xMidYMid slice"/>`
+        : `<rect x="148" y="184" width="244" height="244" fill="url(#f-${u})"/>
+      <circle cx="270" cy="280" r="52" fill="#94a3b8"/>
+      <path d="M164 428C174 362 218 338 270 338C322 338 366 362 376 428Z" fill="#94a3b8"/>`}
     </g>
-    <circle cx="270" cy="318" r="98" fill="none" stroke="#2563eb" stroke-width="5"/>
+    <circle cx="270" cy="306" r="122" fill="none" stroke="#2563eb" stroke-width="5"/>
     ${lineas.map((l, i) => `<text x="270" y="${(yNombre + i * tam * 1.08).toFixed(1)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${tam}" font-weight="800" fill="#0f172a">${esc(l)}</text>`).join("")}
     ${pLineas.map((l, i) => `<text x="270" y="${(yPuesto + i * ps * 1.3).toFixed(1)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${ps}" font-weight="700" letter-spacing="${(ps * 0.12).toFixed(1)}" fill="#2563eb">${esc(l)}</text>`).join("")}
     <rect x="160" y="567" width="220" height="220" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="3"/>
