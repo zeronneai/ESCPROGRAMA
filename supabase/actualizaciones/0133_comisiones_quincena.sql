@@ -48,6 +48,8 @@ create or replace function public.ventas_comision_corte_trg() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare v_fija boolean := false;
 begin
+  -- Las canceladas no se tocan.
+  if TG_OP = 'UPDATE' and old.cancelada_at is not null then return new; end if;
   if new.tipo <> 'venta' or new.porcentaje_cobrado < 100 then
     new.pagada_at := null; new.comision_corte := null;
     return new;
@@ -86,13 +88,13 @@ update public.ventas v
            where a.entity = 'ventas' and a.entity_id = v.id::text
              and (a.new_value ->> 'porcentaje_cobrado') ~ '^[0-9.]+$' and (a.new_value ->> 'porcentaje_cobrado')::numeric >= 100),
          (coalesce(v.fecha_cobro, v.fecha) + time '12:00') at time zone coalesce((select timezone from public.app_settings limit 1), 'America/Chihuahua'))
- where v.tipo = 'venta' and v.porcentaje_cobrado >= 100 and v.pagada_at is null;
+ where v.tipo = 'venta' and v.porcentaje_cobrado >= 100 and v.pagada_at is null and v.cancelada_at is null;
 update public.ventas v
    set comision_corte = case when coalesce(v.comision_descuento_pct, 0) > 0 then public.corte_siguiente(public.corte_de(v.pagada_at)) else public.corte_de(v.pagada_at) end
- where v.tipo = 'venta' and v.porcentaje_cobrado >= 100 and v.comision_corte is null;
+ where v.tipo = 'venta' and v.porcentaje_cobrado >= 100 and v.comision_corte is null and v.cancelada_at is null;
 -- Lo registrado pagado antes del 25 de noviembre a las 10:00 am ya se pago (en esa quincena o antes).
 update public.ventas v set comision_corte = date '2026-11-25'
- where v.comision_corte > date '2026-11-25'
+ where v.comision_corte > date '2026-11-25' and v.cancelada_at is null
    and v.pagada_at < (timestamp '2026-11-25 10:00' at time zone coalesce((select timezone from public.app_settings limit 1), 'America/Chihuahua'));
 select set_config('esc.corte_manual', '', true);
 insert into public.comision_cortes (corte, pagada_at)
