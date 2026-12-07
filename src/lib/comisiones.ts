@@ -59,6 +59,22 @@ export function cortePrevio(c: string): string {
   return m === 1 ? `${a - 1}-12-25` : `${a}-${String(m - 1).padStart(2, "0")}-25`;
 }
 
+/**
+ * Dia en que se le paga al vendedor la quincena que cierra en ese corte: la del 10 se paga el 15 y la del 25
+ * el 30 (o el ultimo dia del mes). Si cae en fin de semana, el dia habil mas cercano (sabado -> viernes,
+ * domingo -> lunes, o viernes si el lunes ya es otro mes).
+ */
+export function diaPago(corte: string): string {
+  const [a, m, d] = corte.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const f = new Date(Date.UTC(a, m - 1, d === 10 ? 15 : Math.min(30, ultimo)));
+  const dow = f.getUTCDay();
+  if (dow === 6) f.setUTCDate(f.getUTCDate() - 1);
+  // Domingo: el lunes, salvo que ya sea otro mes (entonces el viernes).
+  if (dow === 0) f.setUTCDate(f.getUTCDate() + (f.getUTCDate() === ultimo && d === 25 ? -2 : 1));
+  return f.toISOString().slice(0, 10);
+}
+
 /** Quien ve la pantalla: el vendedor (las suyas, las llena), la jefa (todas, corrige y revisa) o la gerente (solo revisadas, solo totales). */
 export type ModoComisiones = "vendedor" | "jefa" | "gerente";
 

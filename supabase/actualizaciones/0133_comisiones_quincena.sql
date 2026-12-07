@@ -1,11 +1,10 @@
 -- =============================================================================
 -- 0133_comisiones_quincena.sql   (requiere 0072, 0077 y 0108)
--- COMISIONES POR QUINCENA (CORTES EL 10 Y EL 25 A LAS 10:00 AM)
---  * Las comisiones se pagan el 10 y el 25 de cada mes. Una factura entra a la quincena segun el momento
---    en que se REGISTRO como pagada en el portal:
---      - antes del 10 a las 10:00 am            -> se paga el 10
---      - del 10 a las 10:00 am al 25 10:00 am   -> se paga el 25
---      - del 25 a las 10:00 am en adelante      -> se paga el 10 del mes siguiente
+-- COMISIONES POR QUINCENA (CORTES EL 10 Y EL 25 A LAS 10:00 AM; PAGO EL 15 Y EL 30)
+--  * Los cortes son el 10 y el 25 a las 10:00 am, y se paga el 15 y el 30 (el dia habil mas cercano).
+--    Una factura entra segun el momento en que se REGISTRO como pagada en el portal:
+--      - del 25 a las 10:00 am al 10 a las 9:59 am  -> corte del 10, se paga el 15
+--      - del 10 a las 10:00 am al 25 a las 9:59 am  -> corte del 25, se paga el 30
 --  * Si el pago se identifico tarde en Conciliaciones (-10%), se paga en la quincena siguiente.
 --  * La gerente (o el director) marca cada quincena como pagada. Ya pagada, sus facturas no se mueven.
 --  * Todo lo que se registro pagado antes del 25 de noviembre a las 10:00 am queda como YA PAGADO.
@@ -29,7 +28,7 @@ drop policy if exists comision_cortes_select on public.comision_cortes;
 create policy comision_cortes_select on public.comision_cortes for select to authenticated using (true);
 grant select on public.comision_cortes to authenticated;
 
--- Dia en que se paga la comision de algo registrado pagado en ese momento.
+-- Corte (10 o 25) al que entra algo registrado pagado en ese momento (se paga el 15 o el 30).
 create or replace function public.corte_de(p timestamptz) returns date
 language plpgsql stable set search_path = public as $$
 declare l timestamp := p at time zone coalesce((select timezone from public.app_settings limit 1), 'America/Chihuahua');

@@ -6,7 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 import { comisionesVentaAction, revisarComisionAction } from "@/actions/ventas";
 import { toast } from "@/components/feedback-global";
 import { Button, Card, Input, StatCard } from "@/components/ui";
-import type { ComFactura, ComVendedor, ModoComisiones } from "@/lib/comisiones";
+import { diaPago, type ComFactura, type ComVendedor, type ModoComisiones } from "@/lib/comisiones";
 import { ComisionEditor, comisionDe, filaDe, payloadDe, type CampoCom, type FilaCom } from "@/components/ventas/comision-editor";
 import { fmtMonedas2 as fmtMonedas, money, money2, porMoneda } from "@/lib/ventas";
 
@@ -56,7 +56,7 @@ function FacturaComision({ f, modo }: { f: ComFactura; modo: "vendedor" | "jefa"
           <span className="text-slate-600"> · {f.cliente}</span>
           <span className="block text-xs text-slate-500">
             {fecha(f.fecha)}{f.monto != null ? ` · total ${money(f.monto, f.moneda)}` : ""}{f.pagada ? ` · pagada ${fecha(f.fecha_cobro)}` : " · por cobrar"}
-            {f.corte && <span className={`ml-1 font-semibold ${f.cortePagada ? "text-green-700" : "text-sky-700"}`}>· quincena del {fecha(f.corte)}{f.cortePagada ? " (ya pagada)" : ""}</span>}
+            {f.corte && <span className={`ml-1 font-semibold ${f.cortePagada ? "text-green-700" : "text-sky-700"}`}>· {f.cortePagada ? "comisión pagada" : "comisión se paga"} el {fecha(diaPago(f.corte))}</span>}
           </span>
         </span>
         <span className="flex items-center gap-2">
@@ -66,7 +66,7 @@ function FacturaComision({ f, modo }: { f: ComFactura; modo: "vendedor" | "jefa"
       </div>
       {f.descuento > 0 && (
         <p className="border-b border-red-100 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-800">
-          Pago identificado tarde en Conciliaciones: comisión −{f.descuento}%{f.quincena ? `, se paga en la quincena del ${fecha(f.quincena)}` : ", se paga la siguiente quincena"}.
+          Pago identificado tarde en Conciliaciones: comisión −{f.descuento}%{f.quincena ? `, se paga el ${fecha(diaPago(f.quincena))}` : ", se paga la siguiente quincena"}.
         </p>
       )}
       <div className="p-2">
@@ -137,8 +137,8 @@ export function ComisionesTabla({ vendedores, modo }: { vendedores: ComVendedor[
                       <span>
                         <span className="font-semibold text-slate-900">{f.factura ? `Factura ${f.factura}` : "Venta sin folio"}</span>
                         <span className="text-slate-600"> · {f.cliente}</span>
-                        <span className="block text-xs text-slate-500">{f.pagada ? `Pagada ${fecha(f.fecha_cobro)}` : `Factura del ${fecha(f.fecha)}`}{f.corte ? ` · quincena del ${fecha(f.corte)}${f.cortePagada ? " ✓ pagada" : ""}` : ""}</span>
-                        {f.descuento > 0 && <span className="block text-xs font-medium text-red-700">Identificado tarde: −{f.descuento}%{f.quincena ? `, quincena del ${fecha(f.quincena)}` : ""}</span>}
+                        <span className="block text-xs text-slate-500">{f.pagada ? `Pagada ${fecha(f.fecha_cobro)}` : `Factura del ${fecha(f.fecha)}`}{f.corte ? ` · ${f.cortePagada ? "comisión pagada" : "se paga"} el ${fecha(diaPago(f.corte))}` : ""}</span>
+                        {f.descuento > 0 && <span className="block text-xs font-medium text-red-700">Identificado tarde: −{f.descuento}%{f.quincena ? `, se paga el ${fecha(diaPago(f.quincena))}` : ""}</span>}
                       </span>
                       <span className="font-bold tabular-nums text-slate-900">{money2(f.comision, f.moneda)}</span>
                     </div>

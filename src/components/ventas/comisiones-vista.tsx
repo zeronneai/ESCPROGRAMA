@@ -3,7 +3,7 @@ import { DateTime } from "luxon";
 import { ComisionesTabla } from "@/components/ventas/comisiones-tabla";
 import { LeerImportes } from "@/components/ventas/leer-importes";
 import { Card, FilterChip, PageHeader } from "@/components/ui";
-import { corteDe, cortePrevio, corteSiguiente, type ComFactura, type ComVendedor, type ModoComisiones } from "@/lib/comisiones";
+import { corteDe, cortePrevio, corteSiguiente, diaPago, type ComFactura, type ComVendedor, type ModoComisiones } from "@/lib/comisiones";
 import { PagarQuincena } from "@/components/ventas/pagar-quincena";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import { PERIODS, periodRange, type Period } from "@/lib/stats/sales-summary";
@@ -174,21 +174,21 @@ export function QuincenaBanner({ corte, abierta, pagadas, qs, modo, sinCortes }:
   const futura = corte > abierta;
   const desde = cortePrevio(corte);
   const estado = pagada ? { cls: "bg-green-600 text-white", t: "✓ Ya pagada" }
-    : enCurso ? { cls: "bg-sky-600 text-white", t: `En curso: cierra el ${diaTxt(corte)} a las 10:00 am` }
+    : enCurso ? { cls: "bg-sky-600 text-white", t: `En curso: el corte es el ${diaTxt(corte)} a las 10:00 am` }
     : futura ? { cls: "bg-slate-200 text-slate-700", t: "Siguiente quincena (identificadas tarde)" }
-    : { cls: "bg-amber-500 text-white", t: "Cerrada, por pagar" };
+    : { cls: "bg-amber-500 text-white", t: `Corte cerrado, se paga el ${diaTxt(diaPago(corte))}` };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
         {lista.map((c) => (
           <FilterChip key={c} href={qs(c)} active={c === corte}>
-            {diaTxt(c)}{pagadas.has(c) ? " ✓" : c === abierta ? " · en curso" : ""}
+            Pago {diaTxt(diaPago(c))}{pagadas.has(c) ? " ✓" : c === abierta ? " · en curso" : ""}
           </FilterChip>
         ))}
       </div>
       <div className={`rounded-xl border-2 p-4 ${pagada ? "border-green-300 bg-green-50" : enCurso ? "border-sky-300 bg-sky-50" : "border-amber-300 bg-amber-50"}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-lg font-bold text-slate-900">Quincena que se paga el {new Date(`${corte}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}</p>
+          <p className="text-lg font-bold text-slate-900">Quincena que se paga el {new Date(`${diaPago(corte)}T12:00:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
           <span className={`rounded-full px-3 py-1 text-sm font-semibold ${estado.cls}`}>{estado.t}</span>
         </div>
         <p className="mt-1 text-sm text-slate-700">
@@ -196,7 +196,7 @@ export function QuincenaBanner({ corte, abierta, pagadas, qs, modo, sinCortes }:
           {" "}Las identificadas tarde en Conciliaciones pasan a la quincena siguiente.
         </p>
         {modo === "gerente" && !futura && !enCurso && <PagarQuincena corte={corte} pagada={pagada} />}
-        {modo === "gerente" && enCurso && <p className="mt-2 text-xs text-slate-500">Se puede marcar como pagada cuando cierre.</p>}
+        {modo === "gerente" && enCurso && <p className="mt-2 text-xs text-slate-500">Se puede marcar como pagada después del corte.</p>}
       </div>
     </div>
   );
