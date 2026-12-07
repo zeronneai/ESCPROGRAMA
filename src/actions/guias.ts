@@ -322,3 +322,48 @@ async function guardarProveedorDeGuia(supabase: Awaited<ReturnType<typeof create
   if (!error) revalidatePath("/comprador/proveedores");
   return error ? null : "actualizado";
 }
+
+export type UltimaGuiaCliente = {
+  numero: string;
+  fecha: string;
+  contacto_nombre: string;
+  telefono: string;
+  correo: string;
+  calle_numero: string;
+  colonia: string;
+  cp: string;
+  ciudad: string;
+  estado_geo: string;
+  referencias: string;
+};
+
+/** La ultima guia que se pidio para ese cliente: quien recibe y donde, para dejarlo como predeterminado. */
+export async function ultimaGuiaClienteAction(customerId: string): Promise<UltimaGuiaCliente | null> {
+  await requireUser();
+  if (!uuid.safeParse(customerId).success) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("guias")
+    .select("numero, solicitada_at, contacto_nombre, telefono, correo, calle_numero, colonia, cp, ciudad, estado_geo, referencias")
+    .eq("customer_id", customerId)
+    .eq("sentido", "envio")
+    .neq("estado", "cancelada")
+    .order("solicitada_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  const g = data as Record<string, string | null>;
+  return {
+    numero: g.numero ?? "",
+    fecha: String(g.solicitada_at ?? "").slice(0, 10),
+    contacto_nombre: g.contacto_nombre ?? "",
+    telefono: g.telefono ?? "",
+    correo: g.correo ?? "",
+    calle_numero: g.calle_numero ?? "",
+    colonia: g.colonia ?? "",
+    cp: g.cp ?? "",
+    ciudad: g.ciudad ?? "",
+    estado_geo: g.estado_geo ?? "",
+    referencias: g.referencias ?? "",
+  };
+}

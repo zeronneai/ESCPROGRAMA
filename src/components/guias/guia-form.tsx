@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { datosFacturaGuiaAction, proveedorGuiaAction, saveGuiaAction, subirOcGuiaAction } from "@/actions/guias";
+import { datosFacturaGuiaAction, proveedorGuiaAction, saveGuiaAction, subirOcGuiaAction, ultimaGuiaClienteAction } from "@/actions/guias";
 import { irACampo, toast } from "@/components/feedback-global";
 import { areaCls, CustomerLookup, useRun } from "@/components/ops-ui";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
@@ -90,6 +90,24 @@ export function GuiaForm({ id, initial, partidas: iniciales, facturas = [], onDo
     }
   }
   const [deFactura, setDeFactura] = useState<string | null>(null);
+  // Mismo cliente: quien recibe y el domicilio de la ultima guia quedan como predeterminados.
+  const [deGuia, setDeGuia] = useState<string | null>(null);
+  async function llenarDeUltimaGuia(customerId: string | null) {
+    if (!customerId || id) return;
+    const g = await ultimaGuiaClienteAction(customerId).catch(() => null);
+    if (!g) return setDeGuia(null);
+    setV((x) => {
+      if (x.customer_id !== customerId) return x;
+      const pon = (val: string, actual: unknown) => val || (typeof actual === "string" ? actual : "");
+      return {
+        ...x,
+        contacto_nombre: pon(g.contacto_nombre, x.contacto_nombre), telefono: pon(g.telefono, x.telefono), correo: pon(g.correo, x.correo),
+        calle_numero: pon(g.calle_numero, x.calle_numero), colonia: pon(g.colonia, x.colonia), cp: pon(g.cp, x.cp),
+        ciudad: pon(g.ciudad, x.ciudad), estado_geo: pon(g.estado_geo, x.estado_geo), referencias: pon(g.referencias, x.referencias),
+      };
+    });
+    setDeGuia(`${g.numero}${g.fecha ? ` del ${new Date(`${g.fecha}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}` : ""}`);
+  }
   const buscada = useRef("");
   // La factura ya se subio como venta: se llenan los datos del cliente o de su domicilio de entrega.
   async function llenarDeFactura(folio: string) {
@@ -111,6 +129,7 @@ export function GuiaForm({ id, initial, partidas: iniciales, facturas = [], onDo
       };
     });
     setDeFactura(`${d.folio} · ${d.destinatario}${d.entrega ? " (domicilio de entrega)" : ""}`);
+    if (d.customer_id) void llenarDeUltimaGuia(d.customer_id);
   }
   const [ps, setPs] = useState<PartidaForm[]>(iniciales?.length ? iniciales : [nuevaPartida()]);
   const setP = (i: number, k: keyof PartidaForm, val: string) => setPs((a) => a.map((p, j) => (j === i ? { ...p, [k]: val } : p)));
@@ -206,6 +225,11 @@ export function GuiaForm({ id, initial, partidas: iniciales, facturas = [], onDo
         )}
       </fieldset>
 
+      {deGuia && (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          Pusimos quién recibe y el domicilio de la última guía de este cliente (<b>{deGuia}</b>). Si cambió, corrígelo aquí.
+        </p>
+      )}
       {deFactura && (
         <p className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900">
           Llenamos los datos con la factura <b>{deFactura}</b>. Revisa que el domicilio y el teléfono estén completos.
@@ -267,7 +291,8 @@ export function GuiaForm({ id, initial, partidas: iniciales, facturas = [], onDo
         <h3 className={`text-sm font-semibold ${reco ? "text-green-900" : "text-slate-800"}`}>{reco ? "2. Se entrega en (destino: ESC)" : "Destinatario"}</h3>
         {reco && <p className="text-xs text-slate-600">Ya viene el almacén de ESC; cámbialo solo si se entrega en otro lado.</p>}
         {!reco && <CustomerLookup
-          onPick={(c) =>
+          onPick={(c) => {
+            void llenarDeUltimaGuia(c.id);
             setV((x) => ({
               ...x,
               customer_id: c.id,
@@ -279,8 +304,8 @@ export function GuiaForm({ id, initial, partidas: iniciales, facturas = [], onDo
                   ? { calle_numero: d.calle_numero || c.direccion, colonia: d.colonia || x.colonia, cp: d.cp || x.cp, ciudad: d.ciudad || x.ciudad, estado_geo: d.estado_geo || c.estado_geo || x.estado_geo }
                   : { estado_geo: c.estado_geo ?? x.estado_geo };
               })(),
-            }))
-          }
+            }));
+          }}
         />}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Persona o negocio *"><Input value={s("destinatario")} onChange={set("destinatario")} /></Field>
