@@ -88,7 +88,7 @@ function FacturaComision({ f, modo }: { f: ComFactura; modo: "vendedor" | "jefa"
 }
 
 /** Comisiones por vendedor y por factura. */
-export function ComisionesTabla({ vendedores, modo }: { vendedores: ComVendedor[]; modo: ModoComisiones }) {
+export function ComisionesTabla({ vendedores, modo, informativo = false }: { vendedores: ComVendedor[]; modo: ModoComisiones; informativo?: boolean }) {
   const [buscar, setBuscar] = useState("");
   const t = buscar.trim().toLowerCase();
   const lista = useMemo(
@@ -103,26 +103,33 @@ export function ComisionesTabla({ vendedores, modo }: { vendedores: ComVendedor[
   const pendientes = todas.filter((f) => f.pagada && f.faltan > 0).length;
   const porRevisar = todas.filter((f) => f.pagada && !f.faltan && !f.revisada).length;
   const gerente = modo === "gerente";
+  // Gerente: lo que paga es lo revisado por la jefa; lo demas es informativo.
+  const revisadas = todas.filter((f) => f.revisada);
+  const sinRevisar = todas.filter((f) => !f.revisada);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label={gerente ? "Comisiones a pagar" : "Comisión total"} value={fmtMonedas(total)} tone="green" />
+        {gerente && !informativo
+          ? <StatCard label="Comisiones a pagar" value={fmtMonedas(porMoneda(revisadas, (f) => f.comision))} tone="green" hint="Revisadas por la jefa" />
+          : <StatCard label={gerente ? "Comisión total (informativo)" : "Comisión total"} value={fmtMonedas(total)} tone="green" />}
         <StatCard label="Facturas" value={todas.length} />
+        {gerente && !informativo && sinRevisar.length > 0 && <StatCard label="Sin revisar (informativo)" value={fmtMonedas(porMoneda(sinRevisar, (f) => f.comision))} hint={`${sinRevisar.length} factura(s); no se pagan todavía`} />}
         {gerente ? <StatCard label="Vendedores" value={lista.length} /> : <StatCard label="Pendientes" value={pendientes} tone={pendientes ? "amber" : "default"} hint="Pagadas sin comisión completa" />}
         {modo === "jefa" ? <StatCard label="Por revisar" value={porRevisar} tone={porRevisar ? "amber" : "default"} /> : modo === "vendedor" ? <StatCard label="Revisadas" value={todas.filter((f) => f.revisada).length} tone="green" /> : null}
       </div>
       <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar factura o cliente" />
       {lista.length === 0 && <Card className="text-sm text-slate-600">No hay ventas en esta vista.</Card>}
       {lista.map((v) => {
-        const tv = porMoneda(v.facturas, (f) => f.comision);
+        const tv = porMoneda(gerente && !informativo ? v.facturas.filter((f) => f.revisada) : v.facturas, (f) => f.comision);
+        const nsr = gerente && !informativo ? v.facturas.filter((f) => !f.revisada) : [];
         const pv = v.facturas.filter((f) => f.pagada && f.faltan > 0).length;
         return (
           <details key={v.id} className="group rounded-xl border border-slate-200 bg-white shadow-sm" open={!!t || lista.length === 1}>
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
               <span>
                 <span className="font-semibold text-slate-900">{v.nombre}</span>
-                <span className="block text-xs text-slate-500">{v.facturas.length} factura(s){pv && !gerente ? ` · ${pv} pendiente(s)` : ""}</span>
+                <span className="block text-xs text-slate-500">{v.facturas.length} factura(s){pv && !gerente ? ` · ${pv} pendiente(s)` : ""}{nsr.length ? ` · + ${fmtMonedas(porMoneda(nsr, (f) => f.comision))} sin revisar (informativo)` : ""}</span>
               </span>
               <span className="text-right">
                 <span className="block text-lg font-bold tabular-nums text-slate-900">{fmtMonedas(tv)}</span>
@@ -133,10 +140,12 @@ export function ComisionesTabla({ vendedores, modo }: { vendedores: ComVendedor[
               {gerente ? (
                 <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
                   {v.facturas.map((f) => (
-                    <div key={f.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <div key={f.id} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${!f.revisada ? "bg-slate-50 text-slate-500" : ""}`}>
                       <span>
                         <span className="font-semibold text-slate-900">{f.factura ? `Factura ${f.factura}` : "Venta sin folio"}</span>
                         <span className="text-slate-600"> · {f.cliente}</span>
+                        {!f.revisada && <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{!f.pagada ? "Por cobrar" : f.faltan ? `Le falta comisión a ${f.faltan} artículo(s)` : "Sin revisar por la jefa"} · informativo</span>}
+                        {f.cortePagada && <span className="ml-1 rounded-full bg-green-700 px-2 py-0.5 text-[11px] font-semibold text-white">✓ Comisión pagada</span>}
                         <span className="block text-xs text-slate-500">{f.pagada ? `Pagada ${fecha(f.fecha_cobro)}` : `Factura del ${fecha(f.fecha)}`}{f.corte ? ` · ${f.cortePagada ? "comisión pagada" : "se paga"} el ${fecha(diaPago(f.corte))}` : ""}</span>
                         {f.descuento > 0 && <span className="block text-xs font-medium text-red-700">Identificado tarde: −{f.descuento}%{f.quincena ? `, se paga el ${fecha(diaPago(f.quincena))}` : ""}</span>}
                       </span>

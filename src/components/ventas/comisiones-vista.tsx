@@ -27,11 +27,14 @@ const diaTxt = (c: string) => new Date(`${c}T12:00:00`).toLocaleDateString("es-M
 export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: ComisionesParams; ruta: string; modo: ModoComisiones; vendedorId?: string }) {
   const periodo = (PERIODS.some((x) => x.id === sp.p) ? sp.p : "mes") as Period;
   const opciones: { id: Ver; label: string }[] =
-    modo === "gerente" ? [{ id: "quincena", label: "Por quincena" }, { id: "revisadas", label: "Revisadas por la jefa" }]
+    modo === "gerente" ? [{ id: "quincena", label: "Por quincena" }, { id: "revisadas", label: "Revisadas por la jefa" },
+      { id: "por_revisar", label: "Por revisar · info" }, { id: "pendientes", label: "Pendientes · info" }, { id: "por_cobrar", label: "Por cobrar · info" }, { id: "todas", label: "Todas · info" }]
     : modo === "jefa" ? [{ id: "por_revisar", label: "Por revisar" }, { id: "quincena", label: "Por quincena" }, { id: "pendientes", label: "Pendientes" }, { id: "por_cobrar", label: "Por cobrar" }, { id: "todas", label: "Todas" }]
     : [{ id: "quincena", label: "Por quincena" }, { id: "pendientes", label: "Pendientes" }, { id: "por_cobrar", label: "Por cobrar" }, { id: "todas", label: "Todas" }];
   const ver: Ver = sp.ver === "pagadas" ? "quincena" : opciones.find((o) => o.id === sp.ver)?.id ?? opciones[0].id;
   const quincena = ver === "quincena";
+  // Gerente: lo que paga es lo revisado; lo demas lo ve como informativo.
+  const informativo = modo === "gerente" && ver !== "revisadas" && ver !== "quincena";
   // Pendientes (pagadas sin comision completa) y por revisar: todas, sin importar la fecha.
   const sinFecha = ver === "pendientes" || ver === "por_revisar" || quincena;
   // Por cobrar no tiene fecha de pago: se filtra por la fecha de la factura.
@@ -62,7 +65,6 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
   if (vendedorId) q = q.eq("vendedor_id", vendedorId);
   if (ver === "pagadas" || ver === "pendientes" || ver === "por_revisar" || quincena) q = q.gte("porcentaje_cobrado", 100);
   if (quincena) q = q.eq(sinCortes ? "id" : "comision_corte", sinCortes ? "00000000-0000-0000-0000-000000000000" : corte);
-  if (quincena && modo === "gerente") q = q.not("comision_revisada_at", "is", null);
   if (ver === "por_cobrar") q = q.lt("porcentaje_cobrado", 100);
   if (ver === "revisadas") q = q.not("comision_revisada_at", "is", null);
   if (ver === "por_revisar") q = q.is("comision_revisada_at", null);
@@ -117,7 +119,7 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
           <Link href="/ventas" className="text-sm text-slate-500 hover:text-slate-800">← Resumen de ventas</Link>
           <PageHeader
             title="Comisiones"
-            subtitle={modo === "gerente" ? "Comisiones ya revisadas por la jefa de ventas: total por vendedor y por factura." : "Revisa la comisión de cada factura (puedes corregirla) y márcala como revisada: así le aparece a la gerente para pagarla."}
+            subtitle={modo === "gerente" ? "Lo que pagas es lo revisado por la jefa de ventas. En las vistas · info ves todo lo demás, solo para que estés al tanto." : "Revisa la comisión de cada factura (puedes corregirla) y márcala como revisada: así le aparece a la gerente para pagarla."}
           />
         </>
       )}
@@ -149,14 +151,17 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
         </form>
         </>}
         <p className="text-xs text-slate-500">
-          {quincena ? (modo === "gerente" ? "Comisiones revisadas por la jefa de ventas que se pagan en esta quincena." : "Facturas que se marcaron pagadas en esta quincena (por la fecha y hora en que se registró el pago en el portal).")
+          {quincena ? (modo === "gerente" ? "Se paga lo revisado por la jefa de ventas; lo que todavía no revisa sale aparte como informativo." : "Facturas que se marcaron pagadas en esta quincena (por la fecha y hora en que se registró el pago en el portal).")
             : ver === "pendientes" ? "Ventas ya pagadas a las que les falta la comisión de algún artículo (todas las fechas, sin las de quincenas ya pagadas)."
             : ver === "por_revisar" ? "Ventas pagadas con la comisión completa que todavía no revisas (todas las fechas)."
             : `${ver === "pagadas" ? "Ventas cobradas al 100%" : ver === "por_cobrar" ? "Ventas que todavía no se cobran al 100% (su comisión puede cambiar)" : ver === "revisadas" ? "Comisiones revisadas" : "Todas las ventas"} con ${campo === "pago" ? "fecha de pago" : "fecha de factura"} del ${fechaTxt(d0)} al ${fechaTxt(d1)}.`}
         </p>
       </Card>
       {modo !== "gerente" && !error && <LeerImportes />}
-      <ComisionesTabla vendedores={vendedores} modo={modo} />
+      {modo === "gerente" && informativo && (
+        <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">ℹ️ Vista informativa: aquí ves todo lo de los vendedores aunque la jefa de ventas todavía no lo revise. Lo que se paga es solo lo revisado.</p>
+      )}
+      <ComisionesTabla vendedores={vendedores} modo={modo} informativo={informativo} />
     </div>
   );
 }
