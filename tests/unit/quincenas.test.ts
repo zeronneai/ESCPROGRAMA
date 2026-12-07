@@ -23,8 +23,8 @@ describe("dia de pago (15 y 30, el habil mas cercano)", () => {
     expect(diaPago("2026-12-10")).toBe("2026-12-15"); // martes
     expect(diaPago("2026-12-25")).toBe("2026-12-30"); // miercoles
     expect(diaPago("2026-11-25")).toBe("2026-11-30"); // lunes
-    expect(diaPago("2027-02-25")).toBe("2027-02-26"); // 28 feb domingo: el lunes ya es marzo -> viernes
-    expect(diaPago("2026-11-10")).toBe("2026-11-16"); // 15 domingo -> lunes
+    expect(diaPago("2027-02-25")).toBe("2027-02-26"); // 28 feb domingo -> viernes
+    expect(diaPago("2026-11-10")).toBe("2026-11-13"); // 15 domingo -> viernes
     expect(diaPago("2026-08-10")).toBe("2026-08-14"); // 15 sabado -> viernes
   });
 });

@@ -61,17 +61,16 @@ export function cortePrevio(c: string): string {
 
 /**
  * Dia en que se le paga al vendedor la quincena que cierra en ese corte: la del 10 se paga el 15 y la del 25
- * el 30 (o el ultimo dia del mes). Si cae en fin de semana, el dia habil mas cercano (sabado -> viernes,
- * domingo -> lunes, o viernes si el lunes ya es otro mes).
+ * el 30 (o el ultimo dia del mes). Si cae en fin de semana, el viernes antes (nunca despues).
  */
 export function diaPago(corte: string): string {
   const [a, m, d] = corte.split("-").map(Number);
   const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const f = new Date(Date.UTC(a, m - 1, d === 10 ? 15 : Math.min(30, ultimo)));
   const dow = f.getUTCDay();
+  // Fin de semana: el viernes antes (nunca despues).
   if (dow === 6) f.setUTCDate(f.getUTCDate() - 1);
-  // Domingo: el lunes, salvo que ya sea otro mes (entonces el viernes).
-  if (dow === 0) f.setUTCDate(f.getUTCDate() + (f.getUTCDate() === ultimo && d === 25 ? -2 : 1));
+  if (dow === 0) f.setUTCDate(f.getUTCDate() - 2);
   return f.toISOString().slice(0, 10);
 }
 
