@@ -140,6 +140,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 123 | `0128_gafete_vuelta.sql` | Vuelta del gafete: contacto de emergencia (y opcional sangre y alergias) que llena cada quien en “Mi gafete”. |
 | 124 | `0129_gafetes_puestos_externos.sql` | Gafetes: puestos oficiales, CURP y NSS, y gafetes para gente sin portal (los da de alta el supervisor de almacén; checan igual). |
 | 125 | `0130_organigrama_puestos.sql` | Organigrama en Documentos con descripción de cada puesto (la suben el Coordinador SGI, el Director y la Gerente). |
+| 126 | `0131_organigrama_personas.sql` | Organigrama con las personas de cada puesto; los vendedores toman su puesto del tipo que puso la Supervisora de Ventas (campo o telemarketing). |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

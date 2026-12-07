@@ -6,6 +6,7 @@ import { subirDescripcionPuestoAction } from "@/actions/documentos";
 import { Card } from "@/components/ui";
 import { ORGANIGRAMA, type NodoOrg } from "@/lib/organigrama";
 
+export interface PersonaOrg { id: string; nombre: string; puesto: string; foto: string | null; sin_portal: boolean }
 export interface DescripcionPuesto { id: string; puesto: string; version: string; fecha_emision: string; nombre_archivo: string; autor_nombre: string | null }
 
 const fecha = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
@@ -14,9 +15,41 @@ const fecha = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString("es-MX
  * Organigrama de ESC en Documentos. Al picar un puesto se ve su descripcion de puesto (PDF). La suben
  * el Coordinador SGI, el Director General y la Gerente General; todos la pueden ver.
  */
-export function Organigrama({ descripciones, edita }: { descripciones: DescripcionPuesto[]; edita: boolean }) {
+const iniciales = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+
+function Avatar({ p, chico }: { p: PersonaOrg; chico?: boolean }) {
+  const t = chico ? "h-6 w-6 text-[10px]" : "h-9 w-9 text-xs";
+  return p.foto ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={p.foto} alt="" className={`${t} shrink-0 rounded-full object-cover ring-2 ring-white`} />
+  ) : (
+    <span className={`${t} flex shrink-0 items-center justify-center rounded-full bg-slate-200 font-bold text-slate-600 ring-2 ring-white`}>{iniciales(p.nombre)}</span>
+  );
+}
+
+function Gente({ lista }: { lista: PersonaOrg[] }) {
+  if (!lista.length) return <p className="px-1 text-center text-[11px] italic text-slate-400">Vacante</p>;
+  return (
+    <ul className="space-y-1">
+      {lista.map((p) => (
+        <li key={p.id} className="flex items-center gap-1.5 rounded-lg bg-white px-1.5 py-1 text-[11px] leading-tight text-slate-700 ring-1 ring-slate-200">
+          <Avatar p={p} chico />
+          <span className="min-w-0 flex-1 truncate" title={p.nombre}>{p.nombre}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Organigrama({ descripciones, edita, personas = [] }: { descripciones: DescripcionPuesto[]; edita: boolean; personas?: PersonaOrg[] }) {
   const [sel, setSel] = useState<string | null>(null);
   const de = new Map(descripciones.map((d) => [d.puesto, d]));
+  const por = new Map<string, PersonaOrg[]>();
+  for (const p of personas) por.set(p.puesto, [...(por.get(p.puesto) ?? []), p]);
+  const enArbol = new Set<string>();
+  const marca = (n: NodoOrg) => { enArbol.add(n.puesto); n.hijos?.forEach(marca); };
+  marca(ORGANIGRAMA);
+  const fuera = [...por.keys()].filter((k) => !enArbol.has(k));
   const nivel = (n: NodoOrg, tono: 0 | 1 | 2 | 3) => {
     const tiene = de.has(n.puesto);
     const estilos = ["bg-[#1e3a8a] text-white", "bg-[#2563eb] text-white", "bg-[#3b82f6] text-white", "bg-[#bfdbfe] text-[#1e3a8a]"][tono];
@@ -39,34 +72,45 @@ export function Organigrama({ descripciones, edita }: { descripciones: Descripci
     <Card className="space-y-4 p-4">
       <div>
         <h2 className="text-base font-bold text-slate-900">Organigrama</h2>
-        <p className="text-xs text-slate-500">Pica un puesto para ver su descripción de puesto. ✓ = ya tiene descripción.{edita && " Tú puedes subirla o cambiarla."}</p>
+        <p className="text-xs text-slate-500">Debajo de cada puesto está quién lo ocupa. Pica un puesto para ver su descripción de puesto. ✓ = ya tiene descripción.{edita && " Tú puedes subirla o cambiarla."}</p>
       </div>
       <div className="flex flex-col items-center gap-0">
-        <div className="w-56">{nivel(director, 0)}</div>
+        <div className="w-56 space-y-1">{nivel(director, 0)}<Gente lista={por.get(director.puesto) ?? []} /></div>
         <div className="h-5 w-0.5 bg-slate-300" />
-        <div className="w-56">{nivel(gerente, 1)}</div>
+        <div className="w-56 space-y-1">{nivel(gerente, 1)}<Gente lista={por.get(gerente.puesto) ?? []} /></div>
         <div className="h-5 w-0.5 bg-slate-300" />
         <div className="w-full border-t-2 border-slate-300" />
         <div className="grid w-full grid-cols-2 gap-3 pt-4 sm:grid-cols-3 lg:grid-cols-5">
           {gerente.hijos!.map((h) => (
             <div key={h.puesto} className="space-y-2">
               {nivel(h, 2)}
+              <Gente lista={por.get(h.puesto) ?? []} />
               {h.hijos?.map((x) => (
                 <div key={x.puesto} className="flex items-stretch gap-1.5 pl-3">
                   <span className="w-2 border-b-2 border-l-2 border-slate-300 pb-4" />
-                  <div className="flex-1">{nivel(x, 3)}</div>
+                  <div className="flex-1 space-y-1">{nivel(x, 3)}<Gente lista={por.get(x.puesto) ?? []} /></div>
                 </div>
               ))}
             </div>
           ))}
         </div>
       </div>
-      {sel && <Detalle puesto={sel} d={de.get(sel) ?? null} edita={edita} onCerrar={() => setSel(null)} />}
+      {fuera.length > 0 && (
+        <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-3">
+          {fuera.map((k) => (
+            <div key={k} className="w-48 space-y-1">
+              <p className="text-center text-xs font-bold text-slate-600">{k}</p>
+              <Gente lista={por.get(k)!} />
+            </div>
+          ))}
+        </div>
+      )}
+      {sel && <Detalle puesto={sel} d={de.get(sel) ?? null} edita={edita} gente={por.get(sel) ?? []} onCerrar={() => setSel(null)} />}
     </Card>
   );
 }
 
-function Detalle({ puesto, d, edita, onCerrar }: { puesto: string; d: DescripcionPuesto | null; edita: boolean; onCerrar: () => void }) {
+function Detalle({ puesto, d, edita, gente, onCerrar }: { puesto: string; d: DescripcionPuesto | null; edita: boolean; gente: PersonaOrg[]; onCerrar: () => void }) {
   const router = useRouter();
   const archivo = useRef<HTMLInputElement>(null);
   const [version, setVersion] = useState("");
@@ -95,6 +139,15 @@ function Detalle({ puesto, d, edita, onCerrar }: { puesto: string; d: Descripcio
           <p className="text-lg font-bold text-slate-900">{puesto}</p>
         </div>
         <button type="button" onClick={onCerrar} className="text-xl text-slate-400" aria-label="Cerrar">×</button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {gente.length ? gente.map((p) => (
+          <span key={p.id} className="flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3 text-sm text-slate-800 ring-1 ring-slate-200">
+            <Avatar p={p} />
+            {p.nombre}
+            {p.sin_portal && <span className="text-[10px] text-slate-400">sin portal</span>}
+          </span>
+        )) : <span className="text-sm italic text-slate-500">Nadie ocupa este puesto todavía.</span>}
       </div>
       {d ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">

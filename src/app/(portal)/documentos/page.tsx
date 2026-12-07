@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { DocumentosPanel } from "@/components/documentos/documentos-panel";
-import { Organigrama, type DescripcionPuesto } from "@/components/documentos/organigrama";
+import { Organigrama, type DescripcionPuesto, type PersonaOrg } from "@/components/documentos/organigrama";
 import { EnviarCatalogo } from "@/components/catalogo";
 import { Card, PageHeader } from "@/components/ui";
 import { CATALOGO, CATALOGO_VISIBLE } from "@/lib/marca";
@@ -13,9 +13,10 @@ export default async function Documentos() {
   const u = await requireUser();
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);
-  const [{ data, error }, desc] = await Promise.all([
+  const [{ data, error }, desc, gente] = await Promise.all([
     supabase.from("documentos").select(DOC_COLS).order("titulo").order("created_at", { ascending: false }).limit(2000),
     supabase.from("documentos").select("id, puesto, version, fecha_emision, nombre_archivo, autor_nombre").eq("categoria", "Descripción de puesto").eq("vigente", true).not("puesto", "is", null),
+    supabase.rpc("organigrama_personas"),
   ]);
   const editaOrg = ["coordinador_iso", "gerente", "ceo"].includes(u.rol);
   const iso = u.rol === "coordinador_iso";
@@ -38,7 +39,7 @@ export default async function Documentos() {
       {desc.error ? (
         editaOrg && <Card className="border-amber-200 bg-amber-50 text-sm text-amber-900">Para el organigrama con descripciones de puesto falta correr la actualización 0130.</Card>
       ) : (
-        <Organigrama descripciones={(desc.data ?? []) as DescripcionPuesto[]} edita={editaOrg} />
+        <Organigrama descripciones={(desc.data ?? []) as DescripcionPuesto[]} edita={editaOrg} personas={gente.error ? [] : ((gente.data ?? []) as PersonaOrg[])} />
       )}
       {error && <Card className="border-red-200 bg-red-50 text-sm text-red-800">No se pudieron cargar los documentos: {error.message}</Card>}
       <DocumentosPanel docs={(data ?? []) as DocumentoRow[]} iso={iso} today={DateTime.now().setZone(cfg.timezone).toISODate()!} />

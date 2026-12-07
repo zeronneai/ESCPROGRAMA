@@ -79,7 +79,11 @@ export function checadorSuite() {
       expect(mios.some((x) => x.id === ven.id)).toBe(false);
       expect(await failure(q(ven, "select * from public.gafetes_personas()"))).toMatch(/permiso/);
       const todos = (await q(comp, "select * from public.gafetes_personas()")).rows;
-      expect(todos.find((x) => x.id === ven.id).puesto).toBe("Ventas Comercial");
+      // Vendedor: sale del tipo de Configurar metas (telemarketing por omision; campo = Ventas Comercial).
+      expect(todos.find((x) => x.id === ven.id).puesto).toBe("Asesor de Ventas Telemarketing");
+      await q("postgres", "insert into public.prospeccion_vendedor (vendedor_id, tipo) values ($1, 'campo') on conflict (vendedor_id) do update set tipo = 'campo'", [ven.id]);
+      expect((await q(comp, "select puesto from public.gafetes_personas() where id=$1", [ven.id])).rows[0].puesto).toBe("Ventas Comercial");
+      expect((await q(ven, "select public.mi_gafete()->>'puesto' p")).rows[0].p).toBe("Ventas Comercial");
       expect(todos.find((x) => x.id === ger.id).puesto).toBe("Gerente General");
       // Puestos: la gerente cualquiera; el supervisor solo Auxiliar/Chofer de su gente; nadie el suyo.
       await q(ger, "select public.gafete_puesto_guardar($1, 'Asesor de Ventas Telemarketing')", [ven.id]);
@@ -119,6 +123,10 @@ export function checadorSuite() {
       expect(await failure(ins(ger, "Manual"))).toMatch(/row-level/);
       expect(await failure(ins(ven, "Descripción de puesto"))).toMatch(/row-level/);
       expect((await q(ven, "select puesto from public.documentos where id=$1", [d1])).rows[0].puesto).toBe("Comprador");
+      const org = (await q(ven, "select * from public.organigrama_personas()")).rows;
+      expect(org.find((x) => x.id === ger.id)).toMatchObject({ nombre: "Ger Org", puesto: "Gerente General", sin_portal: false });
+      expect(org.find((x) => x.id === ceo.id).puesto).toBe("Director General");
+      expect(await failure(q({ id: "", role: "anon" }, "select * from public.organigrama_personas()"))).toMatch(/permission/);
       await q("postgres", "alter table public.documentos disable trigger documentos_no_delete");
       await q("postgres", "delete from public.documentos where puesto='Comprador' and path='puestos/x/a.pdf'");
       await q("postgres", "alter table public.documentos enable trigger documentos_no_delete");
