@@ -3,18 +3,21 @@ import { DateTime } from "luxon";
 import { ComisionesTabla } from "@/components/ventas/comisiones-tabla";
 import { LeerImportes } from "@/components/ventas/leer-importes";
 import { Card, FilterChip, PageHeader } from "@/components/ui";
-import type { ComFactura, ComVendedor, ModoComisiones } from "@/lib/comisiones";
+import { corteDe, cortePrevio, corteSiguiente, type ComFactura, type ComVendedor, type ModoComisiones } from "@/lib/comisiones";
+import { PagarQuincena } from "@/components/ventas/pagar-quincena";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import { PERIODS, periodRange, type Period } from "@/lib/stats/sales-summary";
 import { createClient } from "@/lib/supabase/server";
 
-type Ver = "pendientes" | "por_revisar" | "pagadas" | "por_cobrar" | "todas" | "revisadas";
+type Ver = "quincena" | "pendientes" | "por_revisar" | "pagadas" | "por_cobrar" | "todas" | "revisadas";
 type Campo = "pago" | "factura";
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 const fechaTxt = (d: string) => (d.startsWith("2000") || d.startsWith("2100") ? (d.startsWith("2000") ? "inicio" : "hoy") : new Date(`${d}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }));
 
-export type ComisionesParams = { p?: string; ver?: string; campo?: string; desde?: string; hasta?: string };
+export type ComisionesParams = { p?: string; ver?: string; campo?: string; desde?: string; hasta?: string; q?: string };
+
+const diaTxt = (c: string) => new Date(`${c}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
 
 /**
  * Comisiones por vendedor y por factura.
@@ -24,23 +27,31 @@ export type ComisionesParams = { p?: string; ver?: string; campo?: string; desde
 export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: ComisionesParams; ruta: string; modo: ModoComisiones; vendedorId?: string }) {
   const periodo = (PERIODS.some((x) => x.id === sp.p) ? sp.p : "mes") as Period;
   const opciones: { id: Ver; label: string }[] =
-    modo === "gerente" ? [{ id: "revisadas", label: "Revisadas por la jefa" }]
-    : modo === "jefa" ? [{ id: "por_revisar", label: "Por revisar" }, { id: "pendientes", label: "Pendientes" }, { id: "pagadas", label: "Pagadas" }, { id: "por_cobrar", label: "Por cobrar" }, { id: "todas", label: "Todas" }]
-    : [{ id: "pendientes", label: "Pendientes" }, { id: "pagadas", label: "Pagadas" }, { id: "por_cobrar", label: "Por cobrar" }, { id: "todas", label: "Todas" }];
-  const ver: Ver = opciones.find((o) => o.id === sp.ver)?.id ?? opciones[0].id;
+    modo === "gerente" ? [{ id: "quincena", label: "Por quincena" }, { id: "revisadas", label: "Revisadas por la jefa" }]
+    : modo === "jefa" ? [{ id: "por_revisar", label: "Por revisar" }, { id: "quincena", label: "Por quincena" }, { id: "pendientes", label: "Pendientes" }, { id: "por_cobrar", label: "Por cobrar" }, { id: "todas", label: "Todas" }]
+    : [{ id: "quincena", label: "Por quincena" }, { id: "pendientes", label: "Pendientes" }, { id: "por_cobrar", label: "Por cobrar" }, { id: "todas", label: "Todas" }];
+  const ver: Ver = sp.ver === "pagadas" ? "quincena" : opciones.find((o) => o.id === sp.ver)?.id ?? opciones[0].id;
+  const quincena = ver === "quincena";
   // Pendientes (pagadas sin comision completa) y por revisar: todas, sin importar la fecha.
-  const sinFecha = ver === "pendientes" || ver === "por_revisar";
+  const sinFecha = ver === "pendientes" || ver === "por_revisar" || quincena;
   // Por cobrar no tiene fecha de pago: se filtra por la fecha de la factura.
   const campo: Campo = ver === "por_cobrar" || sp.campo === "factura" ? "factura" : "pago";
   const propio = !!(sp.desde && FECHA.test(sp.desde)) || !!(sp.hasta && FECHA.test(sp.hasta));
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);
-  const { from, to } = periodRange(periodo, DateTime.now().setZone(cfg.timezone));
+  const ahora = DateTime.now().setZone(cfg.timezone);
+  const { from, to } = periodRange(periodo, ahora);
+  // Quincena abierta (la que se pagara en el siguiente corte) y la elegida.
+  const abierta = corteDe(ahora.year, ahora.month, ahora.day, ahora.hour, ahora.minute);
+  const corte = sp.q && /^\d{4}-\d{2}-(10|25)$/.test(sp.q) ? sp.q : abierta;
+  const { data: pagadasRows, error: errCortes } = await supabase.from("comision_cortes").select("corte");
+  const cortesPagados = new Set((pagadasRows ?? []).map((r) => String(r.corte)));
+  const sinCortes = !!errCortes;
   const d0 = propio ? (sp.desde && FECHA.test(sp.desde) ? sp.desde : "2000-01-01") : from.toISODate()!;
   const d1 = propio ? (sp.hasta && FECHA.test(sp.hasta) ? sp.hasta : "2100-12-31") : to.toISODate()!;
   const col = campo === "pago" ? "fecha_cobro" : "fecha";
 
-  const armar = (lineasCols: string, extra = ", comision_descuento_pct, comision_quincena") => {
+  const armar = (lineasCols: string, extra = sinCortes ? ", comision_descuento_pct, comision_quincena" : ", comision_descuento_pct, comision_quincena, comision_corte") => {
   let q = supabase
     .from("ventas")
     .select(`id, vendedor_id, factura, fecha, fecha_cobro, monto, moneda, porcentaje_cobrado, comision_revisada_at${extra}, customers(nombre), venta_lineas(${lineasCols})`)
@@ -49,7 +60,9 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
     .order("fecha", { ascending: false })
     .limit(5000);
   if (vendedorId) q = q.eq("vendedor_id", vendedorId);
-  if (ver === "pagadas" || ver === "pendientes" || ver === "por_revisar") q = q.gte("porcentaje_cobrado", 100);
+  if (ver === "pagadas" || ver === "pendientes" || ver === "por_revisar" || quincena) q = q.gte("porcentaje_cobrado", 100);
+  if (quincena) q = q.eq(sinCortes ? "id" : "comision_corte", sinCortes ? "00000000-0000-0000-0000-000000000000" : corte);
+  if (quincena && modo === "gerente") q = q.not("comision_revisada_at", "is", null);
   if (ver === "por_cobrar") q = q.lt("porcentaje_cobrado", 100);
   if (ver === "revisadas") q = q.not("comision_revisada_at", "is", null);
   if (ver === "por_revisar") q = q.is("comision_revisada_at", null);
@@ -64,7 +77,7 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
   const nombres = new Map((vends ?? []).map((p) => [p.id as string, p.nombre as string]));
 
   type L = { id: string; descripcion: string; cantidad: string | null; importe: string | null; envio?: string | null; comision_pct: string | null; comision: string | null; articulos: { clave: string } | null };
-  type V = { id: string; vendedor_id: string; factura: string | null; fecha: string; fecha_cobro: string | null; monto: string | null; moneda: string; porcentaje_cobrado: string; comision_revisada_at: string | null; comision_descuento_pct?: string | null; comision_quincena?: string | null; customers: { nombre: string } | null; venta_lineas: L[] };
+  type V = { id: string; vendedor_id: string; factura: string | null; fecha: string; fecha_cobro: string | null; monto: string | null; moneda: string; porcentaje_cobrado: string; comision_revisada_at: string | null; comision_descuento_pct?: string | null; comision_quincena?: string | null; comision_corte?: string | null; customers: { nombre: string } | null; venta_lineas: L[] };
   const porVend = new Map<string, ComVendedor>();
   for (const v of (data ?? []) as unknown as V[]) {
     const lineas = (v.venta_lineas ?? []).map((l) => ({
@@ -74,9 +87,12 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
     const f: ComFactura = {
       id: v.id, factura: v.factura, cliente: v.customers?.nombre ?? "Cliente", fecha: v.fecha.slice(0, 10), fecha_cobro: v.fecha_cobro, moneda: v.moneda,
       monto: v.monto == null ? null : Number(v.monto), pagada: Number(v.porcentaje_cobrado) >= 100, revisada: !!v.comision_revisada_at, lineas,
-      descuento: Number(v.comision_descuento_pct ?? 0), quincena: v.comision_quincena ?? null,
+      descuento: Number(v.comision_descuento_pct ?? 0), quincena: v.comision_corte ?? v.comision_quincena ?? null,
+      corte: v.comision_corte ?? null, cortePagada: !!v.comision_corte && cortesPagados.has(v.comision_corte),
       comision: Math.round(lineas.reduce((a, l) => a + (l.comision ?? 0), 0) * (1 - Number(v.comision_descuento_pct ?? 0) / 100) * 100) / 100, faltan: lineas.filter((l) => l.pct == null || l.importe == null).length,
     };
+    // Lo de quincenas ya pagadas ya no sale como pendiente ni por revisar.
+    if ((ver === "pendientes" || ver === "por_revisar") && f.cortePagada) continue;
     if (ver === "pendientes" && !f.faltan) continue;
     if (ver === "por_revisar" && f.faltan) continue;
     const g = porVend.get(v.vendedor_id) ?? { id: v.vendedor_id, nombre: nombres.get(v.vendedor_id) ?? "Vendedor", facturas: [] };
@@ -84,7 +100,7 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
     porVend.set(v.vendedor_id, g);
   }
   const vendedores = [...porVend.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
-  const base: Record<string, string> = { p: periodo, ver, campo, ...(propio ? { desde: sp.desde ?? "", hasta: sp.hasta ?? "" } : {}) };
+  const base: Record<string, string> = { p: periodo, ver, campo, ...(quincena ? { q: corte } : {}), ...(propio ? { desde: sp.desde ?? "", hasta: sp.hasta ?? "" } : {}) };
   const qs = (x: Record<string, string>) => {
     const o = { ...base, ...x };
     // Al elegir un periodo rapido se quita el rango propio.
@@ -112,6 +128,9 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
             {opciones.map((o) => <FilterChip key={o.id} href={qs({ ver: o.id })} active={ver === o.id}>{o.label}</FilterChip>)}
           </div>
         )}
+        {quincena && (
+          <QuincenaBanner corte={corte} abierta={abierta} pagadas={cortesPagados} qs={(c) => qs({ q: c })} modo={modo} sinCortes={sinCortes} />
+        )}
         {!sinFecha && <>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-slate-600">Filtrar por:</span>
@@ -130,13 +149,55 @@ export async function ComisionesVista({ sp, ruta, modo, vendedorId }: { sp: Comi
         </form>
         </>}
         <p className="text-xs text-slate-500">
-          {ver === "pendientes" ? "Ventas ya pagadas a las que les falta la comisión de algún artículo (todas las fechas)."
+          {quincena ? (modo === "gerente" ? "Comisiones revisadas por la jefa de ventas que se pagan en esta quincena." : "Facturas que se marcaron pagadas en esta quincena (por la fecha y hora en que se registró el pago en el portal).")
+            : ver === "pendientes" ? "Ventas ya pagadas a las que les falta la comisión de algún artículo (todas las fechas, sin las de quincenas ya pagadas)."
             : ver === "por_revisar" ? "Ventas pagadas con la comisión completa que todavía no revisas (todas las fechas)."
             : `${ver === "pagadas" ? "Ventas cobradas al 100%" : ver === "por_cobrar" ? "Ventas que todavía no se cobran al 100% (su comisión puede cambiar)" : ver === "revisadas" ? "Comisiones revisadas" : "Todas las ventas"} con ${campo === "pago" ? "fecha de pago" : "fecha de factura"} del ${fechaTxt(d0)} al ${fechaTxt(d1)}.`}
         </p>
       </Card>
       {modo !== "gerente" && !error && <LeerImportes />}
       <ComisionesTabla vendedores={vendedores} modo={modo} />
+    </div>
+  );
+}
+
+
+/** Quincena elegida: que dias entran, si ya se pago, y las quincenas de alrededor para cambiar. */
+export function QuincenaBanner({ corte, abierta, pagadas, qs, modo, sinCortes }: { corte: string; abierta: string; pagadas: Set<string>; qs: (c: string) => string; modo: ModoComisiones; sinCortes: boolean }) {
+  if (sinCortes) return <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Falta correr la actualización 0133 en la base para ver las comisiones por quincena.</p>;
+  // Chips: la siguiente (si hay identificadas tarde), la abierta y las 6 anteriores.
+  const lista: string[] = [corteSiguiente(abierta), abierta];
+  for (let i = 0; i < 6; i++) lista.push(cortePrevio(lista[lista.length - 1]));
+  if (!lista.includes(corte)) lista.push(corte);
+  const pagada = pagadas.has(corte);
+  const enCurso = corte === abierta;
+  const futura = corte > abierta;
+  const desde = cortePrevio(corte);
+  const estado = pagada ? { cls: "bg-green-600 text-white", t: "✓ Ya pagada" }
+    : enCurso ? { cls: "bg-sky-600 text-white", t: `En curso: cierra el ${diaTxt(corte)} a las 10:00 am` }
+    : futura ? { cls: "bg-slate-200 text-slate-700", t: "Siguiente quincena (identificadas tarde)" }
+    : { cls: "bg-amber-500 text-white", t: "Cerrada, por pagar" };
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {lista.map((c) => (
+          <FilterChip key={c} href={qs(c)} active={c === corte}>
+            {diaTxt(c)}{pagadas.has(c) ? " ✓" : c === abierta ? " · en curso" : ""}
+          </FilterChip>
+        ))}
+      </div>
+      <div className={`rounded-xl border-2 p-4 ${pagada ? "border-green-300 bg-green-50" : enCurso ? "border-sky-300 bg-sky-50" : "border-amber-300 bg-amber-50"}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-lg font-bold text-slate-900">Quincena que se paga el {new Date(`${corte}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}</p>
+          <span className={`rounded-full px-3 py-1 text-sm font-semibold ${estado.cls}`}>{estado.t}</span>
+        </div>
+        <p className="mt-1 text-sm text-slate-700">
+          Entran las facturas que se registraron pagadas del <b>{diaTxt(desde)} a las 10:00 am</b> al <b>{diaTxt(corte)} a las 9:59 am</b>.
+          {" "}Las identificadas tarde en Conciliaciones pasan a la quincena siguiente.
+        </p>
+        {modo === "gerente" && !futura && !enCurso && <PagarQuincena corte={corte} pagada={pagada} />}
+        {modo === "gerente" && enCurso && <p className="mt-2 text-xs text-slate-500">Se puede marcar como pagada cuando cierre.</p>}
+      </div>
     </div>
   );
 }

@@ -142,6 +142,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 125 | `0130_organigrama_puestos.sql` | Organigrama en Documentos con descripción de cada puesto (la suben el Coordinador SGI, el Director y la Gerente). |
 | 126 | `0131_organigrama_personas.sql` | Organigrama con las personas de cada puesto; los vendedores toman su puesto del tipo que puso la Supervisora de Ventas (campo o telemarketing). |
 | 127 | `0132_ligar_facturas_anteriores.sql` | El PDF de una factura de antes de noviembre se liga a la que ya estaba en la bitácora (con su pago) y pide la comisión; une las que quedaron repetidas. |
+| 128 | `0133_comisiones_quincena.sql` | Comisiones por quincena (cortes el 10 y el 25 a las 10:00 am); la gerente marca cada quincena pagada; lo de antes del 25 de noviembre queda como ya pagado. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

@@ -181,6 +181,33 @@ export function conciliacionSuite() {
       await q(w.seller1, "select public.venta_comisiones($1, $2::jsonb)", [rv.venta_id, JSON.stringify([{ id: l, importe: 258, comision_pct: 2 }])]);
       expect((await q(w.seller1, "select public.conciliacion_marcar_pagada($1) r", [fila])).rows[0].r).toBe("pagada");
     });
+    it("comisiones por quincena: cortes el 10 y el 25 a las 10 am; la gerente marca la quincena pagada y ya no se mueve", async () => {
+      const cortes = (await q("postgres", `select public.corte_de('2026-12-10 09:59 America/Chihuahua')::text a, public.corte_de('2026-12-10 10:00 America/Chihuahua')::text b,
+        public.corte_de('2026-12-25 09:00 America/Chihuahua')::text c, public.corte_de('2026-12-25 10:00 America/Chihuahua')::text d, public.corte_siguiente('2026-12-25')::text e`)).rows[0];
+      expect(cortes).toEqual({ a: "2026-12-10", b: "2026-12-25", c: "2026-12-25", d: "2027-01-10", e: "2027-01-10" });
+      const tag = randomUUID().slice(0, 6).toUpperCase();
+      const v = (await q(w.seller1, "insert into public.ventas (customer_id, monto, pago, factura, fecha) values ($1, 1160, 'contado', $2, '2026-11-05') returning id", [w.customerId, `Q-${tag}`])).rows[0].id;
+      const l = (await q(w.seller1, "insert into public.venta_lineas (venta_id, descripcion, cantidad) values ($1,'Guante',1) returning id", [v])).rows[0].id;
+      await q(w.seller1, "select public.venta_comisiones($1, $2::jsonb)", [v, JSON.stringify([{ id: l, importe: 1000, comision_pct: 5 }])]);
+      await q(w.seller1, "update public.ventas set porcentaje_cobrado = 100, fecha_cobro = public.local_today() where id = $1", [v]);
+      const r = (await q(w.seller1, "select pagada_at is not null p, comision_corte = public.corte_de(now()) c from public.ventas where id=$1", [v])).rows[0];
+      expect(r).toEqual({ p: true, c: true });
+      // El vendedor no la puede mover ni marcar quincenas.
+      expect(await failure(q(w.seller1, "update public.ventas set pagada_at = '2026-01-01', comision_corte = '2026-01-10' where id = $1", [v]))).toMatch(/permission denied/);
+      expect((await q(w.seller1, "select comision_corte = public.corte_de(now()) c from public.ventas where id=$1", [v])).rows[0].c).toBe(true);
+      expect(await failure(q(w.seller1, "select public.comision_corte_pagar('2026-11-25', true)"))).toMatch(/gerente/);
+      expect(await failure(q(gerente, "select public.comision_corte_pagar('2099-12-10', true)"))).toMatch(/no se cierra/);
+      // Quincena pagada: ya no se mueve aunque se identifique tarde despues.
+      await q("postgres", "select set_config('esc.corte_manual','1',false)");
+      await q("postgres", "update public.ventas set comision_corte = '2026-11-10' where id = $1", [v]);
+      await q("postgres", "select set_config('esc.corte_manual','',false)");
+      await q(gerente, "select public.comision_corte_pagar('2026-11-10', true)");
+      await q("postgres", "update public.ventas set comision_descuento_pct = 10 where id = $1", [v]);
+      expect((await q(w.seller1, "select comision_corte::text c from public.ventas where id=$1", [v])).rows[0].c).toBe("2026-11-10");
+      expect((await q(w.seller1, "select count(*)::int n from public.comision_cortes where corte = '2026-11-10'")).rows[0].n).toBe(1);
+      await q(gerente, "select public.comision_corte_pagar('2026-11-10', false)");
+    });
+
     it("plazo de 7 dias: identificado tarde baja 10% la comision y se paga la siguiente quincena; la gerente identifica a nombre de otro", async () => {
       const tag = randomUUID().slice(0, 6).toUpperCase();
       await q(aux, "select public.conciliacion_subir($1::jsonb)", [JSON.stringify({ banco: "BBVA", cuenta: "015" + tag, moneda: "MXN", abonos: [

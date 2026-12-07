@@ -313,3 +313,16 @@ export async function guardarOrdenCompraAction(ventaId: string, oc: string): Pro
   const { error } = await supabase.rpc("venta_orden_compra", { p_venta: ventaId, p_oc: oc.trim().slice(0, 40) });
   return error ? { ok: false, error: friendlyError(error.message) } : { ok: true };
 }
+
+/** Gerente o director: marcar (o desmarcar) una quincena de comisiones como pagada. */
+export async function pagarQuincenaAction(corte: string, pagada: boolean): Promise<Result> {
+  const u = await requireUser();
+  if (u.rol !== "gerente" && u.rol !== "ceo") return { ok: false, error: "Solo la gerente o el director marcan las quincenas pagadas." };
+  if (!/^\d{4}-\d{2}-(10|25)$/.test(corte)) return { ok: false, error: "Quincena inválida" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("comision_corte_pagar", { p_corte: corte, p_pagada: pagada });
+  if (error) return { ok: false, error: /comision_corte_pagar/.test(error.message) ? "Falta correr la actualización 0133 en la base." : friendlyError(error.message) };
+  revalidatePath("/ventas/comisiones");
+  revalidatePath("/vendedor/comisiones");
+  return { ok: true };
+}

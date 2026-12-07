@@ -21,6 +21,10 @@ export interface ComFactura {
   /** Pago identificado tarde en Conciliaciones: % que se le baja a la comision y quincena en que se paga. */
   descuento: number;
   quincena: string | null;
+  /** Quincena (10 o 25) en que se paga su comision, segun cuando se registro pagada. */
+  corte: string | null;
+  /** Esa quincena ya se le pago al vendedor. */
+  cortePagada: boolean;
   lineas: ComLinea[];
   comision: number;
   faltan: number;
@@ -29,6 +33,30 @@ export interface ComVendedor {
   id: string;
   nombre: string;
   facturas: ComFactura[];
+}
+
+/**
+ * Quincenas de comision: se pagan el 10 y el 25. Entra a la quincena del 10 lo que se registro pagado antes
+ * del 10 a las 10:00 am; a la del 25, del 10 a las 10:00 am al 25 a las 10:00 am; despues, al 10 del mes siguiente.
+ * Fechas como "YYYY-MM-DD"; la hora es la de la empresa.
+ */
+export function corteDe(anio: number, mes: number, dia: number, hora: number, minuto = 0): string {
+  const f = (a: number, m: number, d: number) => `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const antes10 = hora < 10;
+  void minuto;
+  if (dia < 10 || (dia === 10 && antes10)) return f(anio, mes, 10);
+  if (dia < 25 || (dia === 25 && antes10)) return f(anio, mes, 25);
+  return mes === 12 ? f(anio + 1, 1, 10) : f(anio, mes + 1, 10);
+}
+export function corteSiguiente(c: string): string {
+  const [a, m, d] = c.split("-").map(Number);
+  if (d === 10) return `${c.slice(0, 8)}25`;
+  return m === 12 ? `${a + 1}-01-10` : `${a}-${String(m + 1).padStart(2, "0")}-10`;
+}
+export function cortePrevio(c: string): string {
+  const [a, m, d] = c.split("-").map(Number);
+  if (d === 25) return `${c.slice(0, 8)}10`;
+  return m === 1 ? `${a - 1}-12-25` : `${a}-${String(m - 1).padStart(2, "0")}-25`;
 }
 
 /** Quien ve la pantalla: el vendedor (las suyas, las llena), la jefa (todas, corrige y revisa) o la gerente (solo revisadas, solo totales). */

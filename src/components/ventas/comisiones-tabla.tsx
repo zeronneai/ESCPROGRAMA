@@ -13,6 +13,7 @@ import { fmtMonedas2 as fmtMonedas, money, money2, porMoneda } from "@/lib/venta
 const fecha = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : "");
 
 function Estado({ f }: { f: ComFactura }) {
+  if (f.cortePagada) return <span className="rounded-full bg-green-700 px-2 py-0.5 text-xs font-semibold text-white">✓ Comisión pagada</span>;
   if (f.revisada) return <span className="rounded-full bg-green-600 px-2 py-0.5 text-xs font-semibold text-white">✓ Revisada</span>;
   if (f.faltan && f.pagada) return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Pendiente: falta en {f.faltan}</span>;
   if (f.faltan) return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Falta en {f.faltan} (aún no pagada)</span>;
@@ -28,7 +29,7 @@ function FacturaComision({ f, modo }: { f: ComFactura; modo: "vendedor" | "jefa"
   const [filas, setFilas] = useState<FilaCom[]>(ini);
   const jefa = modo === "jefa";
   // Vendedor: si ya la reviso la jefa, no; si esta pagada, solo lo que falta.
-  const puede = (i: number, k: CampoCom) => jefa || (!f.revisada && (!f.pagada || ini[i][k] === ""));
+  const puede = (i: number, k: CampoCom) => !f.cortePagada && (jefa || (!f.revisada && (!f.pagada || ini[i][k] === "")));
   const editable = f.lineas.some((_, i) => puede(i, "imp") || puede(i, "pct") || puede(i, "env"));
   const cambio = filas.some((x, i) => x.imp !== ini[i].imp || x.pct !== ini[i].pct || x.env !== ini[i].env);
   const total = filas.reduce((a, x) => a + (comisionDe(x) ?? 0), 0) * (1 - f.descuento / 100);
@@ -55,6 +56,7 @@ function FacturaComision({ f, modo }: { f: ComFactura; modo: "vendedor" | "jefa"
           <span className="text-slate-600"> · {f.cliente}</span>
           <span className="block text-xs text-slate-500">
             {fecha(f.fecha)}{f.monto != null ? ` · total ${money(f.monto, f.moneda)}` : ""}{f.pagada ? ` · pagada ${fecha(f.fecha_cobro)}` : " · por cobrar"}
+            {f.corte && <span className={`ml-1 font-semibold ${f.cortePagada ? "text-green-700" : "text-sky-700"}`}>· quincena del {fecha(f.corte)}{f.cortePagada ? " (ya pagada)" : ""}</span>}
           </span>
         </span>
         <span className="flex items-center gap-2">
@@ -76,7 +78,8 @@ function FacturaComision({ f, modo }: { f: ComFactura; modo: "vendedor" | "jefa"
           {jefa && !f.revisada && <Button type="button" variant="secondary" className="text-xs" onClick={() => revisar(true)} disabled={pend || cambio || f.faltan > 0}>✓ Marcar revisada</Button>}
           {jefa && f.revisada && <button type="button" onClick={() => revisar(false)} disabled={pend} className="text-xs text-slate-500 hover:underline">Quitar revisión</button>}
           {jefa && !f.revisada && f.faltan > 0 && <span className="text-xs text-slate-500">Para revisarla, todos los artículos deben tener importe y %.</span>}
-          {!jefa && f.pagada && !f.revisada && <span className="text-xs text-slate-500">Ya está pagada: solo puedes llenar lo que falta.</span>}
+          {f.cortePagada && <span className="text-xs text-slate-500">La comisión de esta factura ya se pagó en su quincena.</span>}
+          {!jefa && f.pagada && !f.revisada && !f.cortePagada && <span className="text-xs text-slate-500">Ya está pagada: solo puedes llenar lo que falta.</span>}
         </div>
       )}
       {!jefa && f.revisada && <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">Revisada por la jefa de ventas. Si algo está mal, avísale a ella.</p>}
@@ -134,7 +137,7 @@ export function ComisionesTabla({ vendedores, modo }: { vendedores: ComVendedor[
                       <span>
                         <span className="font-semibold text-slate-900">{f.factura ? `Factura ${f.factura}` : "Venta sin folio"}</span>
                         <span className="text-slate-600"> · {f.cliente}</span>
-                        <span className="block text-xs text-slate-500">{f.pagada ? `Pagada ${fecha(f.fecha_cobro)}` : `Factura del ${fecha(f.fecha)}`}</span>
+                        <span className="block text-xs text-slate-500">{f.pagada ? `Pagada ${fecha(f.fecha_cobro)}` : `Factura del ${fecha(f.fecha)}`}{f.corte ? ` · quincena del ${fecha(f.corte)}${f.cortePagada ? " ✓ pagada" : ""}` : ""}</span>
                         {f.descuento > 0 && <span className="block text-xs font-medium text-red-700">Identificado tarde: −{f.descuento}%{f.quincena ? `, quincena del ${fecha(f.quincena)}` : ""}</span>}
                       </span>
                       <span className="font-bold tabular-nums text-slate-900">{money2(f.comision, f.moneda)}</span>
