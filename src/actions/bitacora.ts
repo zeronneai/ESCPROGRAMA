@@ -63,6 +63,23 @@ export async function createBitacoraAction(
   return { ok: true, id: data.id };
 }
 
+/**
+ * Al elegir (o dar de alta) un prospecto en "Nuevo prospecto", se le crea de una vez su renglon en
+ * Prospeccion. Asi ya no "desaparece" si el vendedor no le da Guardar (o eligio uno que ya existia).
+ */
+export async function asegurarProspectoAction(customerId: string): Promise<Result> {
+  const u = await requireSeller();
+  if (!uuid.safeParse(customerId).success) return { ok: false, error: "Cliente inválido" };
+  const supabase = await createClient();
+  const { data: ya } = await supabase.from("bitacora").select("id").eq("customer_id", customerId).eq("vendedor_id", u.id).eq("resultado", "abierta").is("archived_at", null).limit(1);
+  if (ya?.length) return { ok: true };
+  const { error } = await supabase.from("bitacora").insert({ customer_id: customerId, vendedor_id: u.id, created_by: u.id, origen: "vendedor" });
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  refresh();
+  revalidatePath("/ventas", "layout");
+  return { ok: true };
+}
+
 export async function updateBitacoraAction(id: string, input: BitacoraInput): Promise<Result> {
   const u = await requireSeller();
   if (!uuid.safeParse(id).success) return { ok: false, error: "Registro inválido" };

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { DateTime } from "luxon";
 import { addBitacoraArticuloAction, removeBitacoraArticuloAction, updateBitacoraArticuloAction } from "@/actions/articulos";
-import { addBitacoraCommentAction, archiveBitacoraAction, claimBitacoraAction, createBitacoraAction, updateBitacoraAction } from "@/actions/bitacora";
+import { addBitacoraCommentAction, archiveBitacoraAction, asegurarProspectoAction, claimBitacoraAction, createBitacoraAction, updateBitacoraAction } from "@/actions/bitacora";
 import { ArticulosList } from "@/components/articulos-picker";
 import { CustomerPicker, KindBadge } from "@/components/customers";
 import type { BitacoraArticulo } from "@/lib/articulos";
@@ -295,7 +295,7 @@ export function BitacoraEditor({
       <Card className="space-y-2 p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{defaultKind === "prospecto" && mode === "new" ? "Prospecto" : "Cliente"}</h2>
         {mode === "new" ? (
-          <CustomerPicker value={customer} onChange={setCustomer} requireForQuote={false} defaultKind={defaultKind} />
+          <CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c) void asegurarProspectoAction(c.id); }} requireForQuote={false} defaultKind={defaultKind} />
         ) : customer ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-0.5 text-sm">
