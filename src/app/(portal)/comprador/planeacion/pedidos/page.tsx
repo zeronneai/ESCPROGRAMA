@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { EmptyState, FilterChip, PageHeader } from "@/components/ui";
 import { AtenderPedido, ReabrirPedido } from "@/components/pedidos/atender";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { FRECUENCIA_CORTA, mensualDe, type EstadoPedido, type Frecuencia } from "@/lib/pedidos";
 import { fechaCortaMx, fmtNum } from "@/lib/planeacion";
 import { createClient } from "@/lib/supabase/server";
@@ -17,7 +17,7 @@ type Row = {
 
 /** Pedidos de los vendedores al comprador. */
 export default async function PedidosVendedores({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const ver = (await searchParams).ver === "atendidos" ? "atendidos" : "activos";
   const supabase = await createClient();
   let q = supabase

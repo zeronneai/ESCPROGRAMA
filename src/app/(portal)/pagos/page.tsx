@@ -14,7 +14,7 @@ type Vista = keyof typeof VISTAS;
 const fecha = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : "");
 
 export default async function Pagos({ searchParams }: { searchParams: Promise<{ ver?: string; prov?: string }> }) {
-  const u = await requireRoles(["comprador", "ceo"]);
+  const u = await requireRoles(["comprador", "ceo", "gerente"]);
   const sp = await searchParams;
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);

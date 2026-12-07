@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card, EmptyState, FilterChip, PageHeader, StatCard } from "@/components/ui";
 import { SemaforoBadge } from "@/components/status";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import { createClient } from "@/lib/supabase/server";
 import { businessHoursBetween } from "@/lib/time/business-hours";
@@ -17,7 +17,7 @@ interface Row {
 }
 
 export default async function CompradorHome({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const { ver } = await searchParams;
   const todas = ver === "todas";
   const supabase = await createClient();

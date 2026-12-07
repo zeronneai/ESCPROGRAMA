@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { InventarioLista, type ArtInv, type SinDescontar, type VentaInv } from "@/components/planeacion/inventario-lista";
 import { EmptyState, PageHeader, StatCard } from "@/components/ui";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { fechaCortaMx } from "@/lib/planeacion";
 import { cargarPlaneacion } from "@/lib/planeacion-server";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** Inventario por articulo (comprador): kardex al corte, ventas del portal que lo descontaron y lo recibido. */
 export default async function InventarioPlaneacion() {
-  await requireBuyer();
+  await requireBuyerView();
   const supabase = await createClient();
   let datos;
   try {

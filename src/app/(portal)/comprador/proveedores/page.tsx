@@ -1,11 +1,11 @@
 import { SuppliersPanel } from "@/components/eval/suppliers-panel";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { SUPPLIER_COLS, type SupplierRow } from "@/lib/evaluaciones";
 import { createClient } from "@/lib/supabase/server";
 
 /** Proveedores: alta con datos y quien entra a la evaluacion (solo comprador). */
 export default async function Proveedores() {
-  await requireBuyer();
+  await requireBuyerView();
   const supabase = await createClient();
   const [{ data: sup }, { data: costs }, { data: evals }] = await Promise.all([
     supabase.from("suppliers").select(SUPPLIER_COLS).order("nombre"),

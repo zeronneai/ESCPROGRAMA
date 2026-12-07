@@ -181,6 +181,20 @@ export function conciliacionSuite() {
       await q(w.seller1, "select public.venta_comisiones($1, $2::jsonb)", [rv.venta_id, JSON.stringify([{ id: l, importe: 258, comision_pct: 2 }])]);
       expect((await q(w.seller1, "select public.conciliacion_marcar_pagada($1) r", [fila])).rows[0].r).toBe("pagada");
     });
+    it("la gerente ve todo el portal (solo lectura)", async () => {
+      // Lo de compras y pagos, que antes solo veia el comprador (y el CEO).
+      const tablas = (await q("postgres", "select count(*)::int n from pg_policies where policyname = 'gerente_ve_todo'")).rows[0].n;
+      expect(tablas).toBeGreaterThan(100);
+      await q("postgres", "insert into public.suppliers (nombre) values ('Proveedor solo ver') on conflict do nothing");
+      expect((await q(gerente, "select count(*)::int n from public.suppliers where nombre = 'Proveedor solo ver'")).rows[0].n).toBe(1);
+      expect((await q(w.seller1, "select count(*)::int n from public.audit_log")).rows[0].n).toBe(0);
+      expect((await q(gerente, "select count(*)::int n from public.audit_log")).rows[0].n).toBeGreaterThan(0);
+      await q(gerente, "select * from public.por_comprar() limit 1");
+      // Solo ver: no puede cambiar nada de compras.
+      expect(await failure(q(gerente, "update public.suppliers set nombre = 'X' where nombre = 'Proveedor solo ver' returning id").then((r) => { if (!r.rowCount) throw new Error("sin cambios"); }))).toMatch(/permission|sin cambios|politica|policy/i);
+      expect(await failure(q(gerente, "insert into public.suppliers (nombre) values ('Otro')"))).toMatch(/permission|policy|row-level/i);
+    });
+
     it("comisiones por quincena: cortes el 10 y el 25 a las 10 am; la gerente marca la quincena pagada y ya no se mueve", async () => {
       const cortes = (await q("postgres", `select public.corte_de('2026-12-10 09:59 America/Chihuahua')::text a, public.corte_de('2026-12-10 10:00 America/Chihuahua')::text b,
         public.corte_de('2026-12-25 09:00 America/Chihuahua')::text c, public.corte_de('2026-12-25 10:00 America/Chihuahua')::text d, public.corte_siguiente('2026-12-25')::text e`)).rows[0];

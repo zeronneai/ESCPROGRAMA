@@ -76,7 +76,9 @@ export function decideRoute(input: {
     return { type: "redirect", to: homeFor(profile.rol) };
   }
 
-  if (pathname.startsWith("/comprador") && profile.rol !== "comprador") {
+  // La gerente ve todo el portal en solo lectura (menos los demos y el asistente de compras).
+  const gerenteVe = profile.rol === "gerente" && !pathname.startsWith("/comprador/demo-") && !pathname.startsWith("/comprador/planeacion/asistente") && !pathname.startsWith("/comprador/gafetes");
+  if (pathname.startsWith("/comprador") && profile.rol !== "comprador" && !gerenteVe) {
     return isApi(pathname)
       ? { type: "deny", status: 403, error: "sin_permiso" }
       : { type: "redirect", to: homeFor(profile.rol) };
@@ -119,7 +121,7 @@ export function decideRoute(input: {
     return { type: "redirect", to: homeFor(profile.rol) };
   }
   // Periodo de las metas: jefa, comprador y marketplaces.
-  if (under("/periodo-metas") && !["jefe_ventas", "comprador", "marketplaces"].includes(profile.rol)) {
+  if (under("/periodo-metas") && !["jefe_ventas", "comprador", "marketplaces", "gerente"].includes(profile.rol)) {
     return { type: "redirect", to: homeFor(profile.rol) };
   }
   // Bitacora de incidencias: el supervisor de almacen la llena; ventas, gerencia, ISO y compras la consultan.
@@ -135,7 +137,7 @@ export function decideRoute(input: {
     return { type: "redirect", to: homeFor(profile.rol) };
   }
   // Pagos a proveedores extranjeros: comprador y CEO.
-  if (under("/pagos") && profile.rol !== "comprador" && profile.rol !== "ceo") {
+  if (under("/pagos") && profile.rol !== "comprador" && profile.rol !== "ceo" && profile.rol !== "gerente") {
     return { type: "redirect", to: homeFor(profile.rol) };
   }
   if (pathname.startsWith("/api/admin") && profile.rol !== "comprador") {

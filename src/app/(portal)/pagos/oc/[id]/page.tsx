@@ -13,7 +13,7 @@ import { getBusinessSettings } from "@/lib/quotes/server";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function OcDetalle({ params }: { params: Promise<{ id: string }> }) {
-  const u = await requireRoles(["comprador", "ceo"]);
+  const u = await requireRoles(["comprador", "ceo", "gerente"]);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
@@ -62,7 +62,7 @@ export default async function OcDetalle({ params }: { params: Promise<{ id: stri
       </div>
       {comprador && <Card className="p-3"><OcAcciones oc={oc} proveedores={provs} today={today} sinPagos={pagos.length === 0} /></Card>}
       <ProformaPanel oc={oc} comprador={comprador} />
-      <OcPagos ocId={oc.id} moneda={oc.moneda} pagos={pagos} anticipoLibre={anticipoLibre} rol={comprador ? "comprador" : "ceo"} today={today} cerrada={!!oc.cerrada_at} />
+      <OcPagos ocId={oc.id} moneda={oc.moneda} pagos={pagos} anticipoLibre={anticipoLibre} rol={comprador ? "comprador" : u.rol === "ceo" ? "ceo" : "lectura"} today={today} cerrada={!!oc.cerrada_at} />
     </div>
   );
 }

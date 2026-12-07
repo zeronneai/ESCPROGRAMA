@@ -1,9 +1,9 @@
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { UsersPanel, type UserRow } from "./users-panel";
 
 export default async function UsuariosPage() {
-  const me = await requireBuyer();
+  const me = await requireBuyerView();
   const supabase = await createClient();
   const leer = (cols: string) => supabase.from("profiles").select(cols).order("created_at", { ascending: false });
   const base = "id, nombre, correo, rol, activo, must_change_password, last_login_at, created_at";

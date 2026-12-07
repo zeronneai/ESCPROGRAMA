@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import { createClient } from "@/lib/supabase/server";
 import { PurchaseButton } from "./purchase-button";
@@ -13,7 +13,7 @@ export interface PorComprarRow {
 
 /** Por comprar (solo comprador): partidas con resultado Ganada y a donde ir a conseguirlas. */
 export default async function PorComprar({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const sp = await searchParams;
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);

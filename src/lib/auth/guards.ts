@@ -65,3 +65,13 @@ export async function requireBuyer(): Promise<SessionUser> {
   if (u.rol !== "comprador") throw new Error("No autorizado");
   return u;
 }
+
+/**
+ * Paginas de compras para ver: el comprador, y la gerente en solo lectura (ve todo el portal).
+ * Las acciones siguen exigiendo requireBuyer().
+ */
+export async function requireBuyerView(): Promise<SessionUser> {
+  const u = await requireUser();
+  if (u.rol !== "comprador" && u.rol !== "gerente") throw new Error("No autorizado");
+  return u;
+}

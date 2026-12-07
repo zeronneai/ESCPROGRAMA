@@ -12,7 +12,7 @@ import { Alert, Button, Card, Field, Input, Select } from "@/components/ui";
 import { CARGA, ESTADO_PAGO, fmtMonto, netoPago, ordenPagos, pagoVencido, TIPO_PAGO, type PagoInput, type PagoRow } from "@/lib/pagos";
 
 const fecha = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "");
-type Rol = "comprador" | "ceo";
+type Rol = "comprador" | "ceo" | "lectura";
 
 /** Facturas y anticipos de una OC con las acciones del comprador y del CEO. */
 export function OcPagos({ ocId, moneda, pagos, rol, today, cerrada, anticipoLibre = 0 }: { ocId: string; moneda: string; pagos: PagoRow[]; rol: Rol; today: string; cerrada: boolean; anticipoLibre?: number }) {
@@ -196,7 +196,7 @@ function PagoCard({ p, ocId, moneda, rol, today, anticipoLibre = 0 }: { p: PagoR
               </p>
             )}
             <div className="flex flex-wrap gap-2 pt-1 text-xs">
-              {p.comprobante_path && rol === "ceo" && <a href={`/api/pagos/${p.id}/archivo`} target="_blank" rel="noreferrer" className="text-brand-700 underline">Ver comprobante</a>}
+              {p.comprobante_path && rol !== "comprador" && <a href={`/api/pagos/${p.id}/archivo`} target="_blank" rel="noreferrer" className="text-brand-700 underline">Ver comprobante</a>}
               {p.comprobante_path && rol === "comprador" && p.estado === "cerrado" && <a href={`/api/pagos/${p.id}/archivo?descargar=1`} className="text-brand-700 underline">Descargar comprobante otra vez</a>}
             </div>
           </div>

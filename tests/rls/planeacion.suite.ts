@@ -40,7 +40,7 @@ export function planeacionSuite() {
       await q(w.buyer1, "update public.plan_proveedores set razon_social='RIZHAO ESHINE TRADING CO.,LTD', contacto='Terry', enviar_a='Port of Export in China' where id=$1", [prov]);
     });
 
-    it("la gerente ve las cotizaciones y sus costos, pero no el proveedor ni lo del comprador", async () => {
+    it("la gerente ve las cotizaciones y sus costos; desde 0134 tambien lo del comprador (solo lectura)", async () => {
       const w = await createWorld();
       const gid = randomUUID();
       await q("postgres", "insert into auth.users (id, email) values ($1,$2)", [gid, `${gid}@esc.test`]);
@@ -54,13 +54,9 @@ export function planeacionSuite() {
       expect(c).toHaveLength(1);
       expect(Number(c[0].costo)).toBeCloseTo(123.45, 2);
       expect(Object.keys(c[0])).not.toContain("proveedor");
-      // Lo del comprador sigue cerrado
-      const cerrado = async (sql: string) => {
-        const r = await q(ger, sql, [x.item]).catch(() => ({ rowCount: 0 }));
-        expect(r.rowCount).toBe(0);
-      };
-      await cerrado("select * from public.item_sourcing where item_id=$1");
-      await cerrado("select * from public.item_costs where item_id=$1");
+      // 0134: la gerente ve todo el portal (solo lectura), tambien el proveedor.
+      expect((await q(ger, "select proveedor from public.item_sourcing where item_id=$1", [x.item])).rows[0].proveedor).toBe("Proveedor secreto");
+      expect(await failure(q(ger, "update public.item_sourcing set proveedor = 'X' where item_id=$1 returning item_id", [x.item]).then((r) => { if (!r.rowCount) throw new Error("sin cambios"); }))).toMatch(/permission|sin cambios|policy/i);
       // El vendedor no ve costos
       expect((await q(w.seller1, "select * from public.costos_solicitud($1)", [x.request])).rowCount).toBe(0);
       expect((await q(w.buyer1, "select * from public.costos_solicitud($1)", [x.request])).rowCount).toBe(1);

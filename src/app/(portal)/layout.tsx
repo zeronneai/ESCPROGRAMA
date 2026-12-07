@@ -18,6 +18,7 @@ import { CATALOGO, CATALOGO_VISIBLE } from "@/lib/marca";
 import { AddCustomerButton } from "@/components/customers";
 import { AddSupplierButton } from "@/components/eval/supplier-tools";
 import { PortalNav, type NavItem } from "@/components/portal-nav";
+import { SoloVerBanner } from "@/components/solo-ver-banner";
 import { requireUser } from "@/lib/auth/guards";
 import { almacenVentasActivo, RUTAS_ALMACEN_VENTAS } from "@/lib/almacen-ventas";
 import { createClient } from "@/lib/supabase/server";
@@ -135,6 +136,21 @@ const NAV: Record<Rol, NavItem[]> = {
     { href: "/calidad/cambios", label: "Control de cambios", icon: "history", secondary: true },
     { href: "/entregas", label: "Entregas (facturas)", icon: "truck", secondary: true },
     { href: "/almacen/inventario", label: "Inventario", icon: "package", secondary: true, match: ["/almacen/inventario", "/almacen/etiqueta"] },
+    // Solo ver: todo lo de Compras y Pagos (la gerente ve todo el portal).
+    { href: "/comprador", label: "Compras: pendientes (solo ver)", icon: "inbox", secondary: true, match: ["/comprador/solicitudes"] },
+    { href: "/comprador/por-comprar", label: "Compras: por comprar (solo ver)", icon: "cart", secondary: true },
+    { href: "/comprador/historial", label: "Compras: historial (solo ver)", icon: "history", secondary: true },
+    { href: "/comprador/planeacion", label: "Planeación de compras (solo ver)", icon: "chart", secondary: true, match: ["/comprador/planeacion/oc", "/comprador/planeacion/inventario"] },
+    { href: "/comprador/planeacion/pedidos", label: "Pedidos de vendedores (solo ver)", icon: "cart", secondary: true },
+    { href: "/pagos", label: "Pagos a proveedores (solo ver)", icon: "dollar", secondary: true },
+    { href: "/comprador/proveedores", label: "Proveedores (solo ver)", icon: "truck", secondary: true },
+    { href: "/comprador/clientes", label: "Clientes de compras (solo ver)", icon: "building", secondary: true },
+    { href: "/comprador/estadisticas", label: "Estadísticas de compras (solo ver)", icon: "chart", secondary: true },
+    { href: "/comprador/catalogo", label: "Comentarios del catálogo (solo ver)", icon: "chat", secondary: true },
+    { href: "/periodo-metas", label: "Periodo de metas (solo ver)", icon: "target", secondary: true },
+    { href: "/comprador/usuarios", label: "Usuarios (solo ver)", icon: "users", secondary: true },
+    { href: "/comprador/configuracion", label: "Configuración (solo ver)", icon: "settings", secondary: true },
+    { href: "/comprador/auditoria", label: "Auditoría (solo ver)", icon: "shield", secondary: true },
   ],
   coordinador_iso: [
     { href: "/calidad", label: "Quejas y acciones correctivas", short: "Calidad", icon: "alert" },
@@ -273,7 +289,7 @@ export default async function PortalLayout({ children }: { children: React.React
       {user.rol === "vendedor" && <AvisoMetaProspeccion />}
       {user.rol === "coordinador_iso" && <AvisoIncidenciasIso />}
       {(user.rol === "vendedor" || user.rol === "jefe_ventas") && <AvisoPagosVendedor uid={user.id} />}
-      <main className="pb-safe-nav mx-auto max-w-6xl px-4 pt-5 sm:pt-6">{children}</main>
+      <main className="pb-safe-nav mx-auto max-w-6xl px-4 pt-5 sm:pt-6">{user.rol === "gerente" && <SoloVerBanner />}{children}</main>
       <HelpChat rol={user.rol} nombre={user.nombre} />
       <Suspense fallback={null}>
         <PagosAviso rol={user.rol} />

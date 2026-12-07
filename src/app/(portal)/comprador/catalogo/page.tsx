@@ -11,7 +11,7 @@ type Comentario = { id: string; texto: string; autor_nombre: string | null; auto
 const fecha = (s: string) => new Date(s).toLocaleString("es-MX", { timeZone: "America/Chihuahua", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default async function ComentariosCatalogo({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
-  await requireRoles(["comprador"]);
+  await requireRoles(["comprador", "gerente"]);
   const { ver = "nuevos" } = await searchParams;
   const supabase = await createClient();
   const { data, error } = await supabase.from("catalogo_comentarios").select("id, texto, autor_nombre, autor_rol, revisado_at, created_at").order("created_at", { ascending: false }).limit(500);

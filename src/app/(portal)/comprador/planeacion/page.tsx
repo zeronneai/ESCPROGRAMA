@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { Planeador } from "@/components/planeacion/planeador";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { calcular, ESTADOS_OC, fechaCortaMx, fmtNum, GRUPOS, grupoDe, notaFaltante, PARAMETROS_BASE, type ArticuloPlan, type PlanProveedor } from "@/lib/planeacion";
 import { ProveedorSelect } from "@/components/planeacion/proveedor-select";
 import { cargarPlaneacion, type OcLinea, type OcResumen } from "@/lib/planeacion-server";
@@ -20,7 +20,7 @@ const ESTADO_CLS: Record<string, string> = {
 
 /** Planeacion de compras (solo comprador): venta real, existencia y propuesta de OC por proveedor. */
 export default async function PlaneacionPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const sp = await searchParams;
   const supabase = await createClient();
   let datos;

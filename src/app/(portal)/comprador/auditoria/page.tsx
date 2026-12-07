@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { Button, Card, Field, Input } from "@/components/ui";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import { auditActionLabel } from "@/lib/stats/timeline";
 import { createClient } from "@/lib/supabase/server";
@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 const SHOW = 200;
 
 export default async function Auditoria({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const sp = await searchParams;
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);

@@ -209,7 +209,7 @@ export function ImprimirTodos({ gafetes }: { gafetes: Gafete[] }) {
 }
 
 /** Gafete institucional (igual para todos): politica y objetivos al frente; mision, vision y valores atras. */
-export function GafeteInstitucional({ personas }: { personas: number }) {
+export function GafeteInstitucional({ personas, soloVer = false }: { personas: number; soloVer?: boolean }) {
   const [s, setS] = useState<{ frente: string; vuelta: string } | null>(null);
   const [copias, setCopias] = useState(Math.max(1, personas));
   useEffect(() => {
@@ -223,6 +223,7 @@ export function GafeteInstitucional({ personas }: { personas: number }) {
       </div>
       <div className="space-y-3 text-sm text-slate-700">
         <p>Es igual para todos. Va junto al gafete personal en el mismo portagafete (o atrás de él).</p>
+{!soloVer && (<>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={!s} onClick={() => s && void descargarPng(s.frente, "gafete-institucional-frente.png")} className={btn}>⬇ Frente</button>
           <button type="button" disabled={!s} onClick={() => s && void descargarPng(s.vuelta, "gafete-institucional-vuelta.png")} className={btn}>⬇ Vuelta</button>
@@ -231,6 +232,8 @@ export function GafeteInstitucional({ personas }: { personas: number }) {
           <label className="flex items-center gap-2">Copias <input type="number" min={1} max={120} value={copias} onChange={(e) => setCopias(Math.max(1, Math.min(120, Number(e.target.value) || 1)))} className="w-20 rounded-md border border-slate-300 px-2 py-1.5" /></label>
           <button type="button" disabled={!s} onClick={() => s && imprimirGafetes(Array.from({ length: copias }, () => s))} className="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">🖨 Imprimir {copias}</button>
         </div>
+        </>)}
+        {soloVer && <p className="text-xs text-slate-500">Solo para ver: lo descarga e imprime Compras.</p>}
         <p className="text-xs text-slate-500">Se imprime a doble cara: 6 por hoja carta, la hoja de vueltas va en espejo para que cada vuelta caiga detrás de su frente (voltear por el lado largo).</p>
       </div>
     </div>

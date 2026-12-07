@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OcDetalle, type LineaOc } from "@/components/planeacion/oc-detalle";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import type { EstadoOc } from "@/lib/planeacion";
 import { hoyMx } from "@/lib/planeacion-server";
 import { createClient } from "@/lib/supabase/server";
@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 export default async function OcPlaneacionPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();

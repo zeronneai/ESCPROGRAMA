@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CountBar, RateBar, WeeklyTrend } from "@/components/stats-charts";
 import { LOSS_REASON_LABEL, type LossReason } from "@/lib/quotes/types";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import { computeBuyerStats } from "@/lib/stats/buyer-stats";
 import { defaultRange, fetchStatItems, toStatRows } from "@/lib/stats/queries";
@@ -21,7 +21,7 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
 }
 
 export default async function Estadisticas({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const sp = await searchParams;
   const supabase = await createClient();
   const cfg = await getBusinessSettings(supabase);

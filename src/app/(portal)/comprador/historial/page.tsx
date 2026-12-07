@@ -3,7 +3,7 @@ import { DateTime } from "luxon";
 import { CostHistoryChart } from "@/components/cost-history-chart";
 import { ItemStatusBadge } from "@/components/status";
 import { Button, Card, EmptyState, Field, FilterChip, Input, PageHeader, Pagination, StatCard } from "@/components/ui";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { getBusinessSettings } from "@/lib/quotes/server";
 import type { ItemStatus } from "@/lib/quotes/types";
 import { createClient } from "@/lib/supabase/server";
@@ -57,7 +57,7 @@ function latest<T>(rows: T[], key: (r: T) => number): T | undefined {
  * con contadores. La busqueda por producto o proveedor usa la similitud de nombre y muestra la grafica de costos.
  */
 export default async function Historial({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireBuyer();
+  await requireBuyerView();
   const sp = await searchParams;
   const producto = sp.producto?.trim() ?? "";
   const proveedor = sp.proveedor?.trim() ?? "";

@@ -1,4 +1,4 @@
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { almacenVentasActivo } from "@/lib/almacen-ventas";
 import { getCompanyProfile } from "@/lib/quotes/server";
 import { createClient } from "@/lib/supabase/server";
@@ -6,7 +6,7 @@ import { DemoPanel } from "@/components/demo/demo-panel";
 import { ConfigPanel } from "./config-panel";
 
 export default async function Configuracion() {
-  await requireBuyer();
+  await requireBuyerView();
   const supabase = await createClient();
   const [
     { data: history },

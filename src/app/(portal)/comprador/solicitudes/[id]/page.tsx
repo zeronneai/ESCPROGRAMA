@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { SemaforoBadge } from "@/components/status";
 import { Card } from "@/components/ui";
 import { Timeline } from "@/components/timeline";
-import { requireBuyer } from "@/lib/auth/guards";
+import { requireBuyerView } from "@/lib/auth/guards";
 import { remainingWithPauses } from "@/lib/quotes/clock";
 import { requestRevision, revisionFolio } from "@/lib/quotes/revisions";
 import { getBusinessSettings, withMessageImageUrls, withSignedUrls } from "@/lib/quotes/server";
@@ -19,7 +19,7 @@ const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ?
 
 export default async function CompradorSolicitud({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await requireBuyer();
+  await requireBuyerView();
   const supabase = await createClient();
   const { data: req } = await supabase
     .from("quote_requests")
