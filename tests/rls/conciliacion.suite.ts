@@ -135,6 +135,38 @@ export function conciliacionSuite() {
       expect((await q(w.seller1, "select porcentaje_cobrado::int p, fecha_cobro::text f from public.ventas where id=$1", [id])).rows[0]).toEqual({ p: 100, f: "2026-11-20" });
     });
 
+    it("PDF de una factura anterior: se liga a la misma venta pagada (aunque el folio cambie) y las repetidas se unen", async () => {
+      const tag = String(Date.now()).slice(-7);
+      // Capturada a mano como 0<num> y pagada; el PDF dice F<num>.
+      const id = (await q(w.seller1, "select public.venta_anterior_crear($1, $2, 'MXN', '2026-10-10') id", [`0${tag}`, 1160])).rows[0].id;
+      await q("postgres", "update public.ventas set porcentaje_cobrado = 100, fecha_cobro = '2026-11-25' where id = $1", [id]);
+      expect((await q(w.seller1, "select public.venta_anterior_buscar($1) r", [`F${tag}`])).rows[0].r).toMatchObject({ id, pagada: true });
+      expect((await q(w.seller2, "select public.venta_anterior_buscar($1) r", [`F${tag}`])).rows[0].r).toBeNull();
+      const datos = JSON.stringify({ folio: `F${tag}`, uuid: randomUUID(), customer_id: w.customerId, pago: "credito", dias_credito: 30, total: 1160, moneda: "MXN", fecha: "2026-10-08",
+        pdf_path: `x/${tag}.pdf`, lineas: [{ clave: null, descripcion: "Bata", cantidad: 2, importe: 1000, comision_pct: 3 }] });
+      const r = (await q(w.seller1, "select public.venta_desde_factura($1::jsonb) as r", [datos])).rows[0].r;
+      expect(r).toMatchObject({ venta_id: id, ligada_anterior: true, salida_id: null });
+      const v = (await q(w.seller1, "select factura, fecha::text, porcentaje_cobrado::int p, fecha_cobro::text fc, customer_id, factura_path, anterior from public.ventas where id=$1", [id])).rows[0];
+      expect(v).toMatchObject({ factura: `F${tag}`, fecha: "2026-10-08", p: 100, fc: "2026-11-25", customer_id: w.customerId, factura_path: `x/${tag}.pdf`, anterior: true });
+      expect((await q(w.seller1, "select count(*)::int n, max(comision_pct)::float c from public.venta_lineas where venta_id=$1", [id])).rows[0]).toEqual({ n: 1, c: 3 });
+      // Ya ligada: subirla otra vez se rechaza (no se duplica).
+      expect(await failure(q(w.seller1, "select public.venta_desde_factura($1::jsonb)", [datos.replace(/"uuid":"[^"]+"/, `"uuid":"${randomUUID()}"`)]))).toMatch(/ya esta en el portal|subir dos veces/);
+
+      // Repetida de antes (PDF subido como otra venta con folio distinto): se une a la anterior.
+      const t2 = String(Date.now() + 7).slice(-7);
+      // Primero se subio el PDF (F...) y luego se capturo a mano sin la serie al identificar el pago.
+      const f2 = (await q(w.seller1, "select public.venta_desde_factura($1::jsonb) as r", [JSON.stringify({ folio: `F${t2}`, uuid: randomUUID(), customer_id: w.customerId, pago: "contado", total: 580, moneda: "MXN", fecha: "2026-10-01",
+        lineas: [{ clave: null, descripcion: "Cubrebocas", cantidad: 1, importe: 500, comision_pct: 2 }] })])).rows[0].r;
+      expect(f2.ligada_anterior).toBe(false);
+      const a2 = (await q(w.seller1, "select public.venta_anterior_crear($1, $2, 'MXN', '2026-10-01') id", [t2, 580])).rows[0].id;
+      await q("postgres", "update public.ventas set porcentaje_cobrado = 100, fecha_cobro = '2026-11-26' where id = $1", [a2]);
+      const unidas = (await q("postgres", "select * from public.ligar_facturas_anteriores()")).rows;
+      expect(unidas).toEqual(expect.arrayContaining([expect.objectContaining({ folio_anterior: t2, folio_pdf: `F${t2}`, articulos: 1 })]));
+      expect((await q("postgres", "select cancelada_at is not null c from public.ventas where id=$1", [f2.venta_id])).rows[0].c).toBe(true);
+      expect((await q("postgres", "select factura, porcentaje_cobrado::int p, (select count(*)::int from public.venta_lineas where venta_id=v.id) n from public.ventas v where id=$1", [a2])).rows[0]).toEqual({ factura: `F${t2}`, p: 100, n: 1 });
+      expect(await failure(q(w.seller1, "select * from public.ligar_facturas_anteriores()"))).toMatch(/permission|permiso/i);
+    });
+
     it("factura subida sin comision: queda ligada y se marca pagada despues", async () => {
       const tag = randomUUID().slice(0, 6).toUpperCase();
       await q(aux, "select public.conciliacion_subir($1::jsonb)", [JSON.stringify({ banco: "Banregio", cuenta: "061022470" + tag.slice(0, 3), moneda: "MXN", abonos: [{ fecha: "2026-11-21", descripcion: `PAGO ${tag}`, monto: 300 }] })]);

@@ -141,6 +141,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 124 | `0129_gafetes_puestos_externos.sql` | Gafetes: puestos oficiales, CURP y NSS, y gafetes para gente sin portal (los da de alta el supervisor de almacén; checan igual). |
 | 125 | `0130_organigrama_puestos.sql` | Organigrama en Documentos con descripción de cada puesto (la suben el Coordinador SGI, el Director y la Gerente). |
 | 126 | `0131_organigrama_personas.sql` | Organigrama con las personas de cada puesto; los vendedores toman su puesto del tipo que puso la Supervisora de Ventas (campo o telemarketing). |
+| 127 | `0132_ligar_facturas_anteriores.sql` | El PDF de una factura de antes de noviembre se liga a la que ya estaba en la bitácora (con su pago) y pide la comisión; une las que quedaron repetidas. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

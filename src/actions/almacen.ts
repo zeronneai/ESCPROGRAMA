@@ -118,6 +118,20 @@ export async function folioUsadoAction(folio: string): Promise<{ usado: FolioUsa
   return { usado, mensaje: usado ? mensajeFolio(usado) : null };
 }
 
+export type FacturaAnterior = { id: string; folio: string; monto: number; moneda: string; pagada: boolean; fecha_cobro: string | null };
+
+/** Factura de antes de noviembre (capturada solo con folio y total) a la que se va a ligar este PDF. */
+export async function facturaAnteriorAction(folio: string, por?: string | null): Promise<FacturaAnterior | null> {
+  const u = await requireUser();
+  if (u.rol !== "vendedor" && u.rol !== "jefe_ventas") return null;
+  const f = String(folio ?? "").trim().slice(0, 40);
+  if (!f) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("venta_anterior_buscar", { p_folio: f, p_por: por && /^[0-9a-f-]{36}$/i.test(por) ? por : null });
+  if (error || !data) return null;
+  return data as FacturaAnterior;
+}
+
 export async function crearSalidaAction(fd: FormData): Promise<Result<{ id: string }>> {
   const u = await requireUser();
   if (!(SUBEN_FACTURA as readonly string[]).includes(u.rol)) return { ok: false, error: "No puedes subir facturas." };
@@ -282,7 +296,7 @@ export async function ventaDesdeFacturaAction(fd: FormData): Promise<Result<{ id
     return { ok: false, error: friendlyError(error.message) };
   }
   if (aNombreDe) revalidatePath(`/ventas/vendedor/${aNombreDe}`);
-  const r = data as { venta_id: string };
+  const r = data as { venta_id: string; ligada_anterior?: boolean };
   // Si ya habia un pago apartado en Conciliaciones con este folio, se liga y queda pagada con la fecha del abono.
   await supabase.rpc("conciliacion_ligar_venta", { p_venta: r.venta_id });
   // Venta en dolares: se guarda el tipo de cambio que trae la factura (solo como dato; los totales no se convierten).

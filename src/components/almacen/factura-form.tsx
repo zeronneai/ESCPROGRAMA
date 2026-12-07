@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buscarPoPegatronAction, clienteFacturaAction, crearSalidaAction, folioUsadoAction, ventaDesdeFacturaAction, verificarClavesAction, type ClienteFactura, type FolioUsado } from "@/actions/almacen";
+import { buscarPoPegatronAction, clienteFacturaAction, crearSalidaAction, facturaAnteriorAction, folioUsadoAction, ventaDesdeFacturaAction, verificarClavesAction, type ClienteFactura, type FacturaAnterior, type FolioUsado } from "@/actions/almacen";
 import { CustomerLookup, useRun } from "@/components/ops-ui";
 import { Alert, Button, Card, Field, Input, Select, Spinner } from "@/components/ui";
 import { leerFacturaXml, type FacturaLeida } from "@/lib/factura-lector";
@@ -62,6 +62,8 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [catalogo, setCatalogo] = useState<Record<string, string>>({});
   const [dup, setDup] = useState<{ folio: string; usado: FolioUsado; mensaje: string } | null>(null);
+  // Factura de antes de noviembre que ya estaba en la bitacora (solo folio y total): el PDF se liga a esa.
+  const [ant, setAnt] = useState<FacturaAnterior | null>(null);
   const [cli, setCli] = useState<Cliente>({ nombre: "", razon: "", rfc: "", direccion: "", telefono: "" });
   // Domicilio de entrega de la factura: se registra como sucursal del cliente.
   const [entrega, setEntrega] = useState<{ nombre: string; direccion: string; usar: boolean } | null>(null);
@@ -113,9 +115,10 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
 
   async function revisarFolio(folio: string) {
     const f = folio.trim();
-    if (!f) return setDup(null);
-    const r = await folioUsadoAction(f);
+    if (!f) { setAnt(null); return setDup(null); }
+    const [r, a] = await Promise.all([folioUsadoAction(f), venta ? facturaAnteriorAction(f, por?.id ?? null) : Promise.resolve(null)]);
     setDup(r.usado && r.mensaje ? { folio: f, usado: r.usado, mensaje: r.mensaje } : null);
+    setAnt(a);
   }
 
   async function buscarCliente(c: Cliente) {
@@ -206,7 +209,9 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
   // Almacen desconectado (Configuracion): la venta no se manda a cargar, nada se escanea.
   const escaneables = almacen ? lineas.filter((l) => l.clave && catalogo[l.clave.toUpperCase()]) : [];
   const clienteFinal = elegido ?? match;
-  const lineasOk = lineas.length > 0 && lineas.every((l) => Number(l.cantidad) > 0);
+  // Ligada a una anterior ya pagada: la comision de cada articulo es obligatoria (cuenta en este pago).
+  const comisionOk = !ant || sencillo || lineas.every((l) => (l.comision ?? "").trim() !== "" && Number(l.comision) >= 0 && Number(l.comision) <= 100);
+  const lineasOk = lineas.length > 0 && lineas.every((l) => Number(l.cantidad) > 0) && comisionOk;
   const ventaOk = !venta || ((!!clienteFinal || !!(cli.nombre.trim() || cli.razon.trim())) && Number(cobro.total) > 0);
   const datosLineas = () =>
     lineas.map((l) => ({
@@ -303,8 +308,14 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
                 {" "}Si fue un error y hay que volver a subirla, primero se cancela la anterior.
               </Alert>
             )}
+            {ant && !dup && (
+              <Alert tone="info">
+                <span className="font-semibold">Esta factura ya está en tu bitácora como factura de antes de noviembre</span> ({ant.folio}, {ant.moneda} ${Number(ant.monto).toLocaleString("es-MX", { minimumFractionDigits: 2 })}{ant.pagada && ant.fecha_cobro ? `, pagada el ${new Date(`${ant.fecha_cobro}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short" })}` : ""}).
+                {" "}Al guardar, este PDF se liga a esa misma factura (no se duplica ni va a almacén).{!sencillo && " Pon el % de comisión de cada artículo para que cuente en tus comisiones."}
+              </Alert>
+            )}
             <div className={`grid gap-3 ${venta ? "sm:grid-cols-2" : "sm:grid-cols-[10rem_10rem_1fr]"}`}>
-              <Field label="Folio *"><Input value={v.folio} readOnly={fijo.folio} onChange={(e) => { setV((s) => ({ ...s, folio: e.target.value.toUpperCase() })); setDup(null); }} onBlur={(e) => !fijo.folio && revisarFolio(e.target.value)} className={`font-mono ${dup ? "border-red-400 bg-red-50" : fijo.folio ? FIJO_CLS : FALTA_CLS}`} /></Field>
+              <Field label="Folio *"><Input value={v.folio} readOnly={fijo.folio} onChange={(e) => { setV((s) => ({ ...s, folio: e.target.value.toUpperCase() })); setDup(null); setAnt(null); }} onBlur={(e) => !fijo.folio && revisarFolio(e.target.value)} className={`font-mono ${dup ? "border-red-400 bg-red-50" : fijo.folio ? FIJO_CLS : FALTA_CLS}`} /></Field>
               <Field label="Fecha de la factura"><Input type="date" value={v.fecha} max={today} readOnly={fijo.fecha} onChange={(e) => setV((s) => ({ ...s, fecha: e.target.value }))} className={fijo.fecha ? FIJO_CLS : FALTA_CLS} /></Field>
               {!venta && <Field label="Cliente"><Input value={v.cliente} readOnly={!!v.cliente && fijo.folio} onChange={(e) => setV((s) => ({ ...s, cliente: e.target.value }))} className={v.cliente && fijo.folio ? FIJO_CLS : ""} /></Field>}
             </div>
@@ -323,6 +334,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
                   </label>
                 )}
               </div>
+              {venta && !sencillo && ant && !comisionOk && <p className="text-sm font-semibold text-red-700">Falta el % de comisión en algún artículo: es obligatorio porque esta factura ya está pagada.</p>}
               {venta && !sencillo && <p className="text-xs text-slate-500">El % de comisión de cada artículo lo puedes poner ahora o después, pero es obligatorio para marcar la venta como pagada. Si el envío viene como renglón aparte (servicios diversos), ponle 0%.</p>}
               {venta && !sencillo && (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
