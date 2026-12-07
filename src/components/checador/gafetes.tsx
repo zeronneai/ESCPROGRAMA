@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AjustarFoto } from "@/components/checador/ajustar-foto";
 import { gafeteDatosAction, gafeteExternoAltaAction, gafeteFotoAction, gafetePuestoAction } from "@/actions/gafete";
 import { descargarPng, gafeteSvg, imprimirGafetes, institucionalSvg, vueltaSvg, type DatosVuelta } from "@/lib/gafete";
 
@@ -16,23 +17,6 @@ function useSvgs(g: Gafete) {
     return () => { vivo = false; };
   }, [g]);
   return s;
-}
-
-/** Foto cuadrada (recorte al centro), chica para guardarla en el perfil. */
-async function fotoCuadrada(file: File, lado = 480): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    await new Promise((ok, mal) => { img.onload = ok; img.onerror = mal; img.src = url; });
-    const m = Math.min(img.naturalWidth, img.naturalHeight);
-    const c = document.createElement("canvas");
-    c.width = lado;
-    c.height = lado;
-    c.getContext("2d")!.drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, lado, lado);
-    return c.toDataURL("image/jpeg", 0.85);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 const btn = "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50";
@@ -56,6 +40,7 @@ export function GafeteCard({ g: inicial, grande = false, editable = false, conDa
   const [editando, setEditando] = useState(false);
   const archivoRef = useRef<HTMLInputElement>(null);
   const svgs = useSvgs(g);
+  const [ajustar, setAjustar] = useState<File | null>(null);
   const ponerFoto = async (foto: string | null) => {
     setSubiendo(true);
     setError(null);
@@ -109,10 +94,12 @@ export function GafeteCard({ g: inicial, grande = false, editable = false, conDa
         )}
         {editable && (
           <div className="flex flex-wrap justify-center gap-1.5">
-            <input ref={archivoRef} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { try { await ponerFoto(await fotoCuadrada(f)); } catch { setError("No se pudo leer esa imagen."); } } }} />
+            <input ref={archivoRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setAjustar(f); }} />
+            {ajustar && <AjustarFoto file={ajustar} onCancelar={() => setAjustar(null)} onListo={async (foto) => { await ponerFoto(foto); setAjustar(null); }} />}
             <button type="button" disabled={subiendo} onClick={() => archivoRef.current?.click()} className={g.foto ? btn : "rounded-md bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"}>
               {subiendo ? "Guardando…" : g.foto ? "📷 Cambiar foto" : "📷 Subir foto"}
             </button>
+            {g.foto && !subiendo && <button type="button" onClick={async () => { try { const b = await (await fetch(g.foto!)).blob(); setAjustar(new File([b], "foto.jpg", { type: b.type || "image/jpeg" })); } catch { setError("No se pudo abrir la foto."); } }} className={btn}>✂ Ajustar</button>}
             {g.foto && !subiendo && <button type="button" onClick={() => void ponerFoto(null)} className="rounded-md px-2 py-1 text-xs text-red-700 underline">Quitar</button>}
             {!conDatos && <button type="button" onClick={() => setEditando((x) => !x)} className={btn}>✎ Datos de la vuelta</button>}
           </div>
