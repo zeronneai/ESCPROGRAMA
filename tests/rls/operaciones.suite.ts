@@ -157,6 +157,9 @@ export function operacionesSuite() {
       expect(await inv()).toBe(33);
       await q(w.buyer1, "select public.pegatron_compra_recibir($1, null, 'deshacer')", [cid]);
       expect(await inv()).toBe(5);
+      // 0137: cancelar la compra regresa el renglon a "Por pedir" (si no queda otra compra viva).
+      await q(w.buyer1, "select public.pegatron_compra_recibir($1, null, 'cancelar')", [cid]);
+      expect((await q(w.buyer1, "select pedido_at is null as por_pedir from public.pegatron_oc_lineas where id=$1", [ls[1].id])).rows[0].por_pedir).toBe(true);
       await q(w.buyer1, "select public.inventario_conteo_guardar('ESC-X', null)");
     });
 

@@ -44,13 +44,14 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
     });
 
   // Ya lo pedi: se pregunta cuantos (por cada codigo nuestro) y queda pendiente de recibir.
-  const [pidiendo, setPidiendo] = useState<{ k: string; cant: Record<string, string> } | null>(null);
+  // Lo pedido va en NUESTRA unidad (piezas), como lo pide el comprador al proveedor; es lo que suma al llegar.
+  const [pidiendo, setPidiendo] = useState<{ k: string; cant: Record<string, string>; unidad: string | null } | null>(null);
   const pedir = (f: FilaRecuento, claves: string[]) =>
     correr(`${key(f)}:pedir`, async () => {
       const lista = claves.length ? claves : [""];
       const items = lista.map((c) => ({ clave: c || null, cantidad: Number(pidiendo?.cant[c] ?? "") })).filter((i) => i.cantidad > 0);
       if (!items.length) return void toast("Pon cuántos pediste", "error");
-      const r = await pedirConCantidadPegatronAction({ lineas: f.lineas, items, articulo: f.articulo, parte: f.parte, unidad: f.cantidades[0]?.unidad ?? null });
+      const r = await pedirConCantidadPegatronAction({ lineas: f.lineas, items, articulo: f.articulo, parte: f.parte, unidad: pidiendo?.unidad ?? null });
       if (!r.ok) return void toast(r.error, "error");
       toast(`Pedido: ${f.articulo} (${items.map((i) => `${fmt(i.cantidad)}${i.clave ? ` de ${i.clave}` : ""}`).join(", ")}). Queda pendiente de recibir.`, "success");
       setPidiendo(null);
@@ -216,17 +217,19 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
                       <Button type="button" variant="secondary" loading={es(`${k}:hay`)} disabled={alguno && !es(`${k}:hay`)} onClick={() => void surtir(f, pide)} className="border-green-300 bg-green-50 text-green-800 hover:bg-green-100">
                         Hay en inventario
                       </Button>
-                      <Button type="button" variant="secondary" disabled={alguno} onClick={() => setPidiendo(pidiendo?.k === k ? null : { k, cant: (lig?.claves.length ?? 0) > 1 ? {} : { [lig?.claves[0] ?? ""]: String(pide) } })}>
+                      <Button type="button" variant="secondary" disabled={alguno} onClick={() => setPidiendo(pidiendo?.k === k ? null : { k, unidad: lig?.claves.length ? (lig.items[0]?.um ?? "PZ") : (unidad || null), cant: (lig?.claves.length ?? 0) > 1 ? {} : { [lig?.claves[0] ?? ""]: String(lig?.claves.length ? Math.round(pide * factor * 1000) / 1000 : pide) } })}>
                         {f.apartado > 0 ? "Ya pedí lo que falta" : "Ya lo pedí"}
                       </Button>
                     </div>
                     {pidiendo?.k === k && (
                       <div className="mt-2 space-y-1.5 rounded-lg border border-brand-200 bg-brand-50/60 p-2 text-left text-xs">
-                        <p className="font-semibold text-slate-700">¿Cuántos pediste?</p>
+                        <p className="font-semibold text-slate-700">¿Cuántos pediste? <span className="font-normal text-slate-500">(como se lo pediste al proveedor{lig?.claves.length ? `, en ${(lig.items[0]?.um ?? "piezas").toLowerCase()} nuestras` : ""})</span></p>
+                        {lig?.claves.length && factor !== 1 ? <p className="text-[10px] text-slate-500">Pegatron pide {fmt(pide)} {uPeg} = {fmt(Math.round(pide * factor * 1000) / 1000)} piezas nuestras. Cámbialo si pediste otra cantidad.</p> : null}
                         {(lig?.claves.length ? lig.claves : [""]).map((c) => (
                           <label key={c || "x"} className="flex items-center justify-between gap-2">
                             <span className="min-w-0 truncate font-mono">{c || f.articulo}</span>
-                            <input type="number" min={0} step="any" autoFocus={c === (lig?.claves[0] ?? "")} value={pidiendo.cant[c] ?? ""} onChange={(e) => setPidiendo({ k, cant: { ...pidiendo.cant, [c]: e.target.value } })} onKeyDown={(e) => { if (e.key === "Enter") void pedir(f, lig?.claves ?? []); }} className="w-20 rounded border border-slate-300 px-1.5 py-1 text-right text-sm" aria-label={`Cuántos pediste de ${c || f.articulo}`} />
+                            <input type="number" min={0} step="any" autoFocus={c === (lig?.claves[0] ?? "")} value={pidiendo.cant[c] ?? ""} onChange={(e) => setPidiendo({ ...pidiendo, cant: { ...pidiendo.cant, [c]: e.target.value } })} onKeyDown={(e) => { if (e.key === "Enter") void pedir(f, lig?.claves ?? []); }} className="w-20 rounded border border-slate-300 px-1.5 py-1 text-right text-sm" aria-label={`Cuántos pediste de ${c || f.articulo}`}/>
+                            <span className="w-8 text-[10px] text-slate-500">{(pidiendo.unidad ?? "").toLowerCase()}</span>
                           </label>
                         ))}
                         {!lig?.claves.length && <p className="text-[10px] text-amber-700">Sin código nuestro ligado: queda el pendiente, pero al llegar no suma al inventario.</p>}
