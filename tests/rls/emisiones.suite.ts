@@ -69,6 +69,23 @@ export function emisionesSuite() {
       expect(await failure(rpc(w.seller1, "select public.set_item_price_choice($1,5)", [item]))).toBeTruthy();
     });
 
+    it("recotizacion: Compras se entera y puede dar mejor precio (vuelve a cotizar las partidas)", async () => {
+      const { request, item } = await newQuotedItem(w);
+      await rpc(w.seller1, "select public.set_item_price_choice($1,3)", [item]);
+      await issue(w.seller1, request);
+      expect(await failure(rpc(w.buyer1, "select public.recotizacion_mejor_precio($1)", [request]))).toMatch(/recotizacion abierta/);
+      await rpc(w.seller1, "select public.open_renegotiation($1,'El cliente pidio mejor precio')", [request]);
+      expect((await rpc("postgres", "select count(*)::int n from public.notifications where tipo='recotizacion' and ref_id=$1 and user_id=$2", [request, w.ids.b1])).rows[0].n).toBe(1);
+      expect(await failure(rpc(w.seller1, "select public.recotizacion_mejor_precio($1)", [request]))).toMatch(/Solo Compras/);
+      expect((await rpc(w.buyer1, "select public.recotizacion_mejor_precio($1, 'Bajo el flete') n", [request])).rows[0].n).toBe(1);
+      expect((await rpc(w.buyer1, "select estado from public.quote_items where id=$1", [item])).rows[0].estado).toBe("actualizacion_solicitada");
+      const u = (await rpc(w.buyer1, "select nota, resolved_at from public.item_update_requests where item_id=$1", [item])).rows[0];
+      expect(u.nota).toMatch(/Recotización: El cliente pidio mejor precio · Bajo el flete/);
+      expect((await rpc("postgres", "select count(*)::int n from public.notifications where tipo='recotizacion' and ref_id=$1 and user_id=$2", [request, w.ids.s1])).rows[0].n).toBe(1);
+      // Ya pedida: no se duplica.
+      expect(await failure(rpc(w.buyer1, "select public.recotizacion_mejor_precio($1)", [request]))).toMatch(/No hay partidas/);
+    });
+
     it("cancelar la recotizacion regresa el precio al ya enviado", async () => {
       const { request, item } = await newQuotedItem(w);
       await rpc(w.seller1, "select public.set_item_price_choice($1,1)", [item]);

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DarMejorPrecio } from "@/components/comprador/dar-mejor-precio";
 import { notFound } from "next/navigation";
 import { SemaforoBadge } from "@/components/status";
 import { Card } from "@/components/ui";
@@ -19,7 +20,7 @@ const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ?
 
 export default async function CompradorSolicitud({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await requireBuyerView();
+  const me = await requireBuyerView();
   const supabase = await createClient();
   const { data: req } = await supabase
     .from("quote_requests")
@@ -83,6 +84,8 @@ export default async function CompradorSolicitud({ params }: { params: Promise<{
     supabase.from("quote_renegotiations").select("issue_id, motivo, abierta_at, cerrada_at, cancelada").eq("request_id", req.id),
   ]);
   const issues = toIssueList(issueRows ?? [], renegs ?? []);
+  const renegAbierta = (renegs ?? []).find((g) => !g.cerrada_at);
+  const hayEnviadas = rows.some((x) => x.estado === "enviada_cliente");
 
   return (
     <div className="space-y-4">
@@ -94,6 +97,12 @@ export default async function CompradorSolicitud({ params }: { params: Promise<{
         <span className="text-sm text-slate-500">Vendedor: {(req.profiles as unknown as { nombre: string } | null)?.nombre}</span>
         {anyPending && <SemaforoBadge remaining={worst} />}
       </div>
+      {renegAbierta && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p><b>Recotización abierta:</b> “{renegAbierta.motivo}”. {hayEnviadas ? "Si hace falta otro costo, vuelve a cotizar las partidas." : "Las partidas ya están para volver a cotizar."}</p>
+          {hayEnviadas && me.rol === "comprador" && <DarMejorPrecio requestId={req.id} />}
+        </div>
+      )}
       {(req.atencion || req.destino_entrega) && (
         <p className="text-sm text-slate-600">
           {req.atencion && <>Atención: {req.atencion}. </>}

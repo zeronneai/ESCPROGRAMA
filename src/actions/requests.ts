@@ -128,3 +128,16 @@ export async function logCopyAction(entityId: string, meta: { scope: "item" | "r
     p_meta: { scope: meta.scope, count: meta.count },
   });
 }
+
+/** Compras: la recotizacion necesita otro costo; las partidas enviadas se vuelven a cotizar. */
+export async function recotizacionMejorPrecioAction(requestId: string, nota?: string): Promise<Result> {
+  const u = await requireUser();
+  if (u.rol !== "comprador") return { ok: false, error: "Solo Compras da mejor precio." };
+  if (!z.string().uuid().safeParse(requestId).success) return { ok: false, error: "Solicitud inválida" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("recotizacion_mejor_precio", { p_request: requestId, p_nota: (nota ?? "").slice(0, 300) || null });
+  if (error) return { ok: false, error: /recotizacion_mejor_precio/.test(error.message) ? "Falta correr la actualización 0139 en la base." : friendlyError(error.message) };
+  revalidatePath("/comprador");
+  revalidatePath(`/comprador/solicitudes/${requestId}`);
+  return { ok: true };
+}
