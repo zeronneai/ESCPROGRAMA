@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AgregarSinPortal, GafeteCard, GafeteInstitucional, ImprimirTodos, type Gafete } from "@/components/checador/gafetes";
+import { AgregarSinPortal, GafeteCard, GafeteInstitucional, ImprimirTodos, ImprimirVueltas, type Gafete } from "@/components/checador/gafetes";
 import { Card, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth/guards";
 import { PUESTOS_ALMACEN, PUESTOS_OFICIALES } from "@/lib/organigrama";
@@ -36,7 +36,7 @@ export default async function Gafetes() {
       <PageHeader
         title={sup ? "Gafetes de mi equipo" : "Gafetes y checador"}
         subtitle={comprador ? "Cada gafete trae el QR único de la persona. Descárgalos en PNG para mandarlos a imprimir o imprímelos aquí en tamaño credencial (54 × 86 mm)." : "Sube la foto y llena los datos de cada quien. El gafete impreso lo entrega Compras."}
-        actions={comprador ? <div className="flex flex-wrap gap-2"><Link href="/pantalla/checador" target="_blank" className="rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Abrir checador ↗</Link><ImprimirTodos gafetes={gafetes} /></div> : undefined}
+        actions={comprador ? <div className="flex flex-wrap gap-2"><Link href="/pantalla/checador" target="_blank" className="rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Abrir checador ↗</Link><ImprimirVueltas gafetes={gafetes} /><ImprimirTodos gafetes={gafetes} /></div> : undefined}
       />
       {sinFoto.length > 0 && (
         <Card className="border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

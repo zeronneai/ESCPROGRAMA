@@ -175,6 +175,46 @@ function DatosForm({ g, onGuardado, compacto }: { g: Gafete; onGuardado: (d: Dat
 }
 
 /** Todos los gafetes (comprador): imprimir todos a doble cara en hojas carta. */
+/** Le falta algo de la vuelta: contacto de emergencia, sangre, CURP o NSS. */
+const faltaVuelta = (g: Gafete) => {
+  const d = g.datos;
+  return !d?.emergencia_nombre || !d?.emergencia_telefono || !d?.sangre || !d?.curp || !d?.nss;
+};
+
+/** Solo la vuelta del gafete personal, para ir a recabar los datos a mano. */
+export function ImprimirVueltas({ gafetes }: { gafetes: Gafete[] }) {
+  const [busy, setBusy] = useState(false);
+  const [abierto, setAbierto] = useState(false);
+  const faltan = gafetes.filter(faltaVuelta);
+  const imprimir = async (lista: Gafete[]) => {
+    setBusy(true);
+    try {
+      imprimirGafetes(await Promise.all(lista.map(async (g) => ({ frente: await vueltaSvg(g) }))));
+    } finally {
+      setBusy(false);
+      setAbierto(false);
+    }
+  };
+  return (
+    <div className="relative">
+      <button type="button" disabled={busy || !gafetes.length} onClick={() => setAbierto((a) => !a)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+        {busy ? "Armando…" : "🖨 Solo vueltas ▾"}
+      </button>
+      {abierto && (
+        <div className="absolute right-0 z-20 mt-1 w-72 space-y-1 rounded-lg border border-slate-200 bg-white p-2 text-sm shadow-lg">
+          <p className="px-2 pb-1 text-xs text-slate-500">Imprime solo la parte de atrás del gafete personal, para que cada quien llene a mano lo que falta.</p>
+          <button type="button" disabled={!faltan.length} onClick={() => void imprimir(faltan)} className="block w-full rounded-md px-2 py-2 text-left hover:bg-slate-100 disabled:opacity-50">
+            A los que les falta información <b>({faltan.length})</b>
+          </button>
+          <button type="button" onClick={() => void imprimir(gafetes)} className="block w-full rounded-md px-2 py-2 text-left hover:bg-slate-100">
+            A todos <b>({gafetes.length})</b>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ImprimirTodos({ gafetes }: { gafetes: Gafete[] }) {
   const [busy, setBusy] = useState(false);
   return (
