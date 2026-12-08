@@ -105,21 +105,21 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
   if (!filas.length) return <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">✓ No hay artículos por pedir en esta sección.</p>;
   return (
     <div className="space-y-2">
-    {!resueltos && ((puedeLigar && sinLigar.length > 0) || (comprador && conValor.length > 0)) && (
+    {!resueltos && (puedeLigar || comprador) && (
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-        {puedeLigar && sinLigar.length > 0 && (
-          <Button type="button" variant="secondary" loading={es("auto:ligar")} disabled={alguno && !es("auto:ligar")} onClick={() => void ligarTodos()}>
-            🔗 Ligar códigos en automático ({sinLigar.length})
+        {puedeLigar && (
+          <Button type="button" variant="secondary" loading={es("auto:ligar")} disabled={!sinLigar.length || (alguno && !es("auto:ligar"))} onClick={() => void ligarTodos()}>
+            🔗 Ligar códigos en automático{sinLigar.length ? ` (${sinLigar.length})` : ": ya están todos"}
           </Button>
         )}
-        {comprador && conValor.length > 0 && (
-          <Button type="button" loading={es("todos:hay")} disabled={alguno && !es("todos:hay")} onClick={() => void guardarTodos()} className="bg-green-600 hover:bg-green-700">
+        {comprador && (
+          <Button type="button" loading={es("todos:hay")} disabled={!conValor.length || (alguno && !es("todos:hay"))} onClick={() => void guardarTodos()} className="bg-green-600 hover:bg-green-700">
             💾 Guardar lo que hay de todos ({conValor.length})
           </Button>
         )}
         <span className="text-xs text-slate-500">
           {puedeLigar && sinLigar.length > 0 ? "Liga cada número de parte con nuestra clave ESC- que tiene el mismo artículo en el catálogo. " : ""}
-          {comprador ? "Escribe cuántos hay en cada renglón y guárdalos todos juntos." : ""}
+          {comprador ? (conValor.length ? "Se guardan todos los renglones donde escribiste cuántos hay." : "Escribe cuántos hay en los renglones y guárdalos todos juntos con el botón verde.") : ""}
         </span>
         {noLigados.length > 0 && (
           <p className="w-full text-xs text-amber-800">Para ligar a mano: {noLigados.map((x) => `${x.parte} (${x.como.toLowerCase()})`).join(" · ")}</p>
