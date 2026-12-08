@@ -70,6 +70,11 @@ export function checadorSuite() {
       const comp = await persona("comprador", "Comp Gafetes");
       expect(await failure(q(ven, "select public.gafete_externo_alta('Juan Cargador','Chofer Repartidor')"))).toMatch(/supervisor/);
       const ext = (await q(sup, "select public.gafete_externo_alta('Juan Cargador Test','Chofer Repartidor') id")).rows[0].id;
+      // 0136: corregir el nombre de alguien sin portal.
+      await q(sup, "select public.gafete_nombre_guardar($1, '  Juan   Cargador Test  ')", [ext]);
+      expect((await q("postgres", "select nombre from public.rrhh_empleados where id=$1", [ext])).rows[0].nombre).toBe("Juan Cargador Test");
+      expect(await failure(q(ven, "select public.gafete_nombre_guardar($1, 'Otro Nombre')", [ext]))).toMatch(/supervisor/);
+      expect(await failure(q(sup, "select public.gafete_nombre_guardar($1, 'J')", [ext]))).toMatch(/nombre completo/);
       // La gerente lo ve en Vacaciones (misma lista) sin fecha de ingreso.
       const rh = (await q(ger, "select nombre, puesto, jefe_rol, fecha_ingreso from public.rrhh_empleados where id=$1", [ext])).rows[0];
       expect(rh).toMatchObject({ nombre: "Juan Cargador Test", puesto: "Chofer Repartidor", jefe_rol: "supervisor_almacen", fecha_ingreso: null });

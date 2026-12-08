@@ -192,7 +192,7 @@ export function conciliacionSuite() {
       expect(Number((await q("postgres", "select count(*) n from public.notifications where user_id = $1", [g])).rows[0].n) - antes).toBe(2);
       expect(tipos.slice(0, 2).sort()).toEqual(["minuta_firmada", "rrhh"]);
       // A los demas les sigue llegando todo.
-      await q("postgres", "select public.notify_user($1, 'guia_nueva', 'Guia', 'x', '/guias', null)", [w.seller1Id ?? (await q(w.seller1, "select auth.uid() id")).rows[0].id]);
+      await q("postgres", "select public.notify_user($1, 'guia_nueva', 'Guia', 'x', '/guias', null)", [w.ids.s1]);
     });
 
     it("la gerente ve todo el portal (solo lectura)", async () => {

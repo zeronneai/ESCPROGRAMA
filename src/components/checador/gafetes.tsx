@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AjustarFoto } from "@/components/checador/ajustar-foto";
-import { gafeteDatosAction, gafeteExternoAltaAction, gafeteFotoAction, gafetePuestoAction } from "@/actions/gafete";
+import { gafeteNombreAction, gafeteDatosAction, gafeteExternoAltaAction, gafeteFotoAction, gafetePuestoAction } from "@/actions/gafete";
 import { descargarPng, gafeteSvg, imprimirGafetes, institucionalSvg, vueltaSvg, type DatosVuelta } from "@/lib/gafete";
 
 export interface Gafete { id: string; nombre: string; puesto: string; token: string; rostro: boolean; foto?: string | null; datos?: DatosVuelta | null; sin_portal?: boolean; falta_ingreso?: boolean; alta_por?: string | null }
@@ -68,6 +68,7 @@ export function GafeteCard({ g: inicial, grande = false, editable = false, conDa
               {g.nombre}{g.rostro && <span title="Rostro registrado"> · 🙂</span>}{sinEmergencia && <span title="Falta su contacto de emergencia" className="text-amber-600"> · ⚠</span>}
             </p>
             {g.sin_portal && <p className="-mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Sin portal</p>}
+            {g.sin_portal && editable && <CambiarNombre id={g.id} nombre={g.nombre} />}
             {puestos && puestos.length > 0 && (
               <select
                 value={puestos.includes(g.puesto) ? g.puesto : ""}
@@ -266,5 +267,35 @@ export function AgregarSinPortal({ puestos }: { puestos: readonly string[] }) {
       {error && <p className="w-full text-sm font-semibold text-red-700">{error}</p>}
       <p className="w-full text-xs text-slate-500">Le sale también a la gerente en Vacaciones para que capture su fecha de ingreso y días.</p>
     </form>
+  );
+}
+
+
+/** Colaborador sin portal: corregir su nombre (no sale en Usuarios). */
+function CambiarNombre({ id, nombre }: { id: string; nombre: string }) {
+  const router = useRouter();
+  const [abierto, setAbierto] = useState(false);
+  const [v, setV] = useState(nombre);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!abierto) return <button type="button" onClick={() => { setV(nombre); setErr(null); setAbierto(true); }} className="text-xs font-medium text-brand-700 underline">✏ Cambiar nombre</button>;
+  const guardar = async () => {
+    setBusy(true);
+    setErr(null);
+    const r = await gafeteNombreAction(id, v);
+    setBusy(false);
+    if (!r.ok) return setErr(r.error ?? "No se pudo guardar");
+    setAbierto(false);
+    router.refresh();
+  };
+  return (
+    <div className="w-full max-w-[240px] space-y-1">
+      <input value={v} onChange={(e) => setV(e.target.value)} maxLength={120} autoFocus placeholder="Nombre completo" onKeyDown={(e) => { if (e.key === "Enter") void guardar(); if (e.key === "Escape") setAbierto(false); }} className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
+      <div className="flex justify-center gap-2">
+        <button type="button" disabled={busy || v.trim().length < 3} onClick={() => void guardar()} className="rounded-md bg-brand-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">{busy ? "Guardando…" : "Guardar"}</button>
+        <button type="button" disabled={busy} onClick={() => setAbierto(false)} className="rounded-md px-3 py-1 text-xs text-slate-600 hover:bg-slate-100">Cancelar</button>
+      </div>
+      {err && <p className="text-xs text-red-700">{err}</p>}
+    </div>
   );
 }

@@ -53,3 +53,15 @@ export async function gafeteExternoAltaAction(nombre: string, puesto: string): P
   revalidatePath("/rrhh/gerencia");
   return { ok: true };
 }
+
+/** Corregir el nombre de un colaborador sin portal (los dados de alta a mano). */
+export async function gafeteNombreAction(id: string, nombre: string): Promise<{ ok: boolean; error?: string }> {
+  await requireUser();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Persona inválida" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("gafete_nombre_guardar", { p_id: id, p_nombre: nombre });
+  if (error) return { ok: false, error: /gafete_nombre_guardar/.test(error.message) ? "Falta correr la actualización 0136." : error.message };
+  revalidatePath("/gafetes");
+  revalidatePath("/rrhh/gerencia");
+  return { ok: true };
+}

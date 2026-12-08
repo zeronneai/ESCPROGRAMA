@@ -145,6 +145,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 128 | `0133_comisiones_quincena.sql` | Comisiones por quincena (cortes el 10 y el 25 a las 10:00 am, pago el 15 y el 30); la gerente marca cada quincena pagada; lo de antes del 25 de noviembre queda como ya pagado. |
 | 129 | `0134_gerente_ve_todo.sql` | La gerente ve todo el portal en solo lectura (compras, costos y proveedores, pagos, archivos). |
 | 130 | `0135_gerente_notificaciones.sql` | A la gerente solo le llegan notificaciones de vacaciones y permisos, minutas, control de cambios, consumo interno y sus guías. |
+| 131 | `0136_gafete_nombre_externo.sql` | Corregir desde Gafetes el nombre de un colaborador sin portal. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 
