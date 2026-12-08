@@ -163,6 +163,29 @@ export function operacionesSuite() {
       await q(w.buyer1, "select public.inventario_conteo_guardar('ESC-X', null)");
     });
 
+    it("pedidos Pegatron: ligar los codigos en automatico por el nombre del catalogo", async () => {
+      const t = String(Date.now()).slice(-6);
+      const art = (clave: string, nombre: string, estatus = "activo") => q("postgres", "insert into public.articulos (clave, nombre, estatus) values ($1, $2, $3) on conflict do nothing", [clave, nombre, estatus]);
+      await art(`ESC-TB${t}-2XL`, `Bata Test ${t}, color Amarilla, talla 2-XL, pieza, TB${t}-2XL`);
+      await art(`460E-A${t}`, `Bata Test ${t}, color Amarilla, talla 2-XL, pieza, TB${t}-2XL`, "baja");
+      await art(`ESC-TB${t}-M`, `Bata Test ${t}, talla M, piez, TB${t}-M`);
+      await art(`460E-B${t}`, `Bata Test ${t}, talla M, pieza, TB${t}-M`, "baja");
+      await art(`ESC-TC${t}-4XL`, `Bata Otra ${t}, talla 4-XL, pieza, TC${t}-4XL`);
+      await art(`460E-C${t}`, `Bata Otra ${t}, talla 4-XL, pieza, TC${t}`, "baja");
+      expect(await failure(q(w.seller1, "select * from public.pegatron_auto_ligar($1)", [[`460E-A${t}`]]))).toMatch(/jefa de ventas o el comprador/);
+      const r = (await q(w.buyer1, "select * from public.pegatron_auto_ligar($1)", [[`460E-A${t}`, `460e-b${t}`, `460E-C${t}`, `460E-Z${t}`]])).rows;
+      const de = (p: string) => r.find((x) => x.parte === p);
+      expect(de(`460EA${t}`)).toMatchObject({ clave: `ESC-TB${t}-2XL`, como: "mismo nombre" });
+      expect(de(`460EB${t}`)).toMatchObject({ clave: `ESC-TB${t}-M`, como: "código del modelo" });
+      expect(de(`460EC${t}`)).toMatchObject({ clave: `ESC-TC${t}-4XL`, como: "mismo artículo" });
+      expect(de(`460EZ${t}`)).toMatchObject({ clave: null, como: "No está en el catálogo" });
+      expect((await q(w.buyer1, "select claves from public.pegatron_partes where parte=$1", [`460EA${t}`])).rows[0].claves).toEqual([`ESC-TB${t}-2XL`]);
+      // Ya ligado: no se vuelve a tocar.
+      expect((await q(w.buyer1, "select * from public.pegatron_auto_ligar($1)", [[`460E-A${t}`]])).rowCount).toBe(0);
+      await q("postgres", "delete from public.articulos where clave like $1 or clave like $2", [`%${t}%`, `ESC-T_${t}%`]);
+      await q("postgres", "delete from public.pegatron_partes where parte like $1", [`%${t}`]);
+    });
+
     it("pedidos Pegatron: seccion de linea o sobrepedido; solo la jefa la cambia", async () => {
       const po = "07" + Math.floor(Math.random() * 1e8);
       const datos = (x: object = {}) => JSON.stringify({ po_numero: po, lineas: [{ descripcion: "TAPE", cantidad: 10, unidad: "RL", articulo_esc: "ESC-TMCP1-00575 · Cinta" }], ...x });

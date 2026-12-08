@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
-import { conteoInventarioAction, hayInventarioPegatronAction, ligarPartePegatronAction, pedirConCantidadPegatronAction } from "@/actions/pegatron";
+import { conteoInventarioAction, hayInventarioPegatronAction, ligarAutomaticoPegatronAction, ligarPartePegatronAction, pedirConCantidadPegatronAction } from "@/actions/pegatron";
 import { toast } from "@/components/feedback-global";
 import { Button } from "@/components/ui";
 import type { InventarioPeg } from "@/lib/pegatron-inventario";
@@ -69,9 +69,63 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
       router.refresh();
     });
 
+  // Ligar en automatico los numeros de parte sin codigo nuestro (por el nombre en el catalogo).
+  const sinLigar = filas.filter((f) => f.parte && !(inventario?.[key(f)]?.claves.length));
+  const [noLigados, setNoLigados] = useState<{ parte: string; como: string }[]>([]);
+  const ligarTodos = () =>
+    correr("auto:ligar", async () => {
+      const r = await ligarAutomaticoPegatronAction(sinLigar.map((f) => f.parte!));
+      if (!r.ok) return void toast(r.error, "error");
+      const ok = r.filas.filter((x) => x.clave);
+      setNoLigados(r.filas.filter((x) => !x.clave));
+      toast(ok.length ? `Se ligaron ${ok.length} código${ok.length > 1 ? "s" : ""} en automático${r.filas.length > ok.length ? `; ${r.filas.length - ok.length} quedan para ligar a mano` : ""}.` : "No encontré su clave ESC- en el catálogo; lígalos a mano.", ok.length ? "success" : "error");
+      router.refresh();
+    });
+  // Guardar de un jalon todo lo que se escribio en "¿Cuantos hay?".
+  const conValor = filas.filter((f) => Number(hay[key(f)] ?? "") > 0);
+  const guardarTodos = () =>
+    correr("todos:hay", async () => {
+      let bien = 0;
+      const mal: string[] = [];
+      for (const f of conValor) {
+        const v = Number(hay[key(f)] ?? "");
+        const cl = inventario?.[key(f)]?.claves ?? [];
+        const r = await hayInventarioPegatronAction(f.lineas, true, v, cl.length === 1 ? cl[0] : null, inventario?.[key(f)]?.factor ?? 1);
+        if (r.ok) {
+          bien++;
+          setHay((h) => ({ ...h, [key(f)]: "" }));
+        } else mal.push(`${f.parte ?? f.articulo}: ${r.error}`);
+      }
+      if (bien) toast(`Se guardó lo que hay de ${bien} artículo${bien > 1 ? "s" : ""}.`, "success");
+      if (mal.length) toast(`No se guardaron ${mal.length}: ${mal.slice(0, 3).join(" · ")}`, "error");
+      router.refresh();
+    });
+
   if (!filas.length && resueltos) return null;
   if (!filas.length) return <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">✓ No hay artículos por pedir en esta sección.</p>;
   return (
+    <div className="space-y-2">
+    {!resueltos && ((puedeLigar && sinLigar.length > 0) || (comprador && conValor.length > 0)) && (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+        {puedeLigar && sinLigar.length > 0 && (
+          <Button type="button" variant="secondary" loading={es("auto:ligar")} disabled={alguno && !es("auto:ligar")} onClick={() => void ligarTodos()}>
+            🔗 Ligar códigos en automático ({sinLigar.length})
+          </Button>
+        )}
+        {comprador && conValor.length > 0 && (
+          <Button type="button" loading={es("todos:hay")} disabled={alguno && !es("todos:hay")} onClick={() => void guardarTodos()} className="bg-green-600 hover:bg-green-700">
+            💾 Guardar lo que hay de todos ({conValor.length})
+          </Button>
+        )}
+        <span className="text-xs text-slate-500">
+          {puedeLigar && sinLigar.length > 0 ? "Liga cada número de parte con nuestra clave ESC- que tiene el mismo artículo en el catálogo. " : ""}
+          {comprador ? "Escribe cuántos hay en cada renglón y guárdalos todos juntos." : ""}
+        </span>
+        {noLigados.length > 0 && (
+          <p className="w-full text-xs text-amber-800">Para ligar a mano: {noLigados.map((x) => `${x.parte} (${x.como.toLowerCase()})`).join(" · ")}</p>
+        )}
+      </div>
+    )}
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
@@ -246,6 +300,7 @@ export function RecuentoPegatron({ filas, comprador, puedeLigar = false, linea, 
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

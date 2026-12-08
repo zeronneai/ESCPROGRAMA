@@ -209,3 +209,16 @@ export async function recibirCompraPegatronAction(id: string, accion: "recibir" 
   revalidatePath("/pedidos-pegatron", "layout");
   return { ok: true };
 }
+
+/** Ligar en automatico los numeros de parte con nuestra clave ESC- (por el nombre del catalogo). */
+export async function ligarAutomaticoPegatronAction(partes: string[]): Promise<Result<{ filas: { parte: string; clave: string | null; como: string }[] }>> {
+  const u = await requireUser();
+  if (u.rol !== "comprador" && u.rol !== "jefe_ventas") return { ok: false, error: "Solo el comprador o la jefa de ventas ligan los códigos." };
+  const lista = [...new Set((partes ?? []).map((p) => String(p ?? "").trim()).filter(Boolean))].slice(0, 500);
+  if (!lista.length) return { ok: false, error: "No hay números de parte por ligar." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("pegatron_auto_ligar", { p_partes: lista });
+  if (error) return { ok: false, error: /pegatron_auto_ligar/.test(error.message) ? "Falta correr la actualización 0138 en la base." : sinTablas(error.message) };
+  revalidatePath("/pedidos-pegatron", "layout");
+  return { ok: true, filas: (data ?? []) as { parte: string; clave: string | null; como: string }[] };
+}
