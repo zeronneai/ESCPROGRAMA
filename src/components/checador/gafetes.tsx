@@ -34,6 +34,8 @@ function Lado({ svg, ancho }: { svg: string | null | undefined; ancho: string })
 /** imprimible = puede descargar e imprimir (solo el comprador). */
 export function GafeteCard({ g: inicial, grande = false, editable = false, conDatos = false, imprimible = true, puestos }: { g: Gafete; grande?: boolean; editable?: boolean; conDatos?: boolean; imprimible?: boolean; puestos?: readonly string[] }) {
   const [g, setG] = useState(inicial);
+  // Si la pagina se recarga con datos nuevos (nombre, puesto...), la tarjeta los toma.
+  useEffect(() => setG(inicial), [inicial]);
   const [lado, setLado] = useState<"frente" | "vuelta">("frente");
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export function GafeteCard({ g: inicial, grande = false, editable = false, conDa
               {g.nombre}{g.rostro && <span title="Rostro registrado"> · 🙂</span>}{sinEmergencia && <span title="Falta su contacto de emergencia" className="text-amber-600"> · ⚠</span>}
             </p>
             {g.sin_portal && <p className="-mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Sin portal</p>}
-            {g.sin_portal && editable && <CambiarNombre id={g.id} nombre={g.nombre} />}
+            {g.sin_portal && editable && <CambiarNombre id={g.id} nombre={g.nombre} onCambiado={(nombre) => setG((x) => ({ ...x, nombre }))} />}
             {puestos && puestos.length > 0 && (
               <select
                 value={puestos.includes(g.puesto) ? g.puesto : ""}
@@ -312,7 +314,7 @@ export function AgregarSinPortal({ puestos }: { puestos: readonly string[] }) {
 
 
 /** Colaborador sin portal: corregir su nombre (no sale en Usuarios). */
-function CambiarNombre({ id, nombre }: { id: string; nombre: string }) {
+function CambiarNombre({ id, nombre, onCambiado }: { id: string; nombre: string; onCambiado: (nombre: string) => void }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [v, setV] = useState(nombre);
@@ -325,6 +327,7 @@ function CambiarNombre({ id, nombre }: { id: string; nombre: string }) {
     const r = await gafeteNombreAction(id, v);
     setBusy(false);
     if (!r.ok) return setErr(r.error ?? "No se pudo guardar");
+    onCambiado(v.trim().replace(/\s+/g, " "));
     setAbierto(false);
     router.refresh();
   };
