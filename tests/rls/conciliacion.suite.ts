@@ -181,6 +181,20 @@ export function conciliacionSuite() {
       await q(w.seller1, "select public.venta_comisiones($1, $2::jsonb)", [rv.venta_id, JSON.stringify([{ id: l, importe: 258, comision_pct: 2 }])]);
       expect((await q(w.seller1, "select public.conciliacion_marcar_pagada($1) r", [fila])).rows[0].r).toBe("pagada");
     });
+    it("a la gerente solo le llegan vacaciones, minutas y control de cambios", async () => {
+      const g = (await q(gerente, "select auth.uid() id")).rows[0].id;
+      const antes = Number((await q("postgres", "select count(*) n from public.notifications where user_id = $1", [g])).rows[0].n);
+      await q("postgres", "select public.notify_user($1, 'guia_nueva', 'Guia', 'x', '/guias', null)", [g]);
+      await q("postgres", "select public.notify_user($1, 'conciliacion', 'Pago', 'x', '/x', null)", [g]);
+      await q("postgres", "select public.notify_user($1, 'rrhh', 'Vacaciones', 'x', '/rrhh/gerencia', null)", [g]);
+      await q("postgres", "select public.notify_user($1, 'minuta_firmada', 'Minuta', 'x', '/minutas', null)", [g]);
+      const tipos = (await q("postgres", "select tipo from public.notifications where user_id = $1 order by created_at desc limit 5", [g])).rows.map((r) => r.tipo);
+      expect(Number((await q("postgres", "select count(*) n from public.notifications where user_id = $1", [g])).rows[0].n) - antes).toBe(2);
+      expect(tipos.slice(0, 2).sort()).toEqual(["minuta_firmada", "rrhh"]);
+      // A los demas les sigue llegando todo.
+      await q("postgres", "select public.notify_user($1, 'guia_nueva', 'Guia', 'x', '/guias', null)", [w.seller1Id ?? (await q(w.seller1, "select auth.uid() id")).rows[0].id]);
+    });
+
     it("la gerente ve todo el portal (solo lectura)", async () => {
       // Lo de compras y pagos, que antes solo veia el comprador (y el CEO).
       const tablas = (await q("postgres", "select count(*)::int n from pg_policies where policyname = 'gerente_ve_todo'")).rows[0].n;
