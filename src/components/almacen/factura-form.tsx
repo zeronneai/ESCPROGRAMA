@@ -213,6 +213,17 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
   const comisionOk = !ant || sencillo || lineas.every((l) => (l.comision ?? "").trim() !== "" && Number(l.comision) >= 0 && Number(l.comision) <= 100);
   const lineasOk = lineas.length > 0 && lineas.every((l) => Number(l.cantidad) > 0) && comisionOk;
   const ventaOk = !venta || ((!!clienteFinal || !!(cli.nombre.trim() || cli.razon.trim())) && Number(cobro.total) > 0);
+  // Que le falta para poder guardar (el boton se queda gris; aqui se dice por que).
+  const faltaGuardar = [
+    !v.folio.trim() && "el folio de la factura",
+    !!dup && "esta factura ya está subida (ver el aviso de arriba)",
+    lineas.length === 0 && "al menos un artículo",
+    lineas.length > 0 && !lineas.every((l) => Number(l.cantidad) > 0) && "la cantidad de todos los artículos",
+    !comisionOk && "el % de comisión de todos los artículos (es una factura anterior ya pagada)",
+    venta && !(clienteFinal || cli.nombre.trim() || cli.razon.trim()) && "el cliente",
+    venta && !(Number(cobro.total) > 0) && "el total de la factura",
+    !confirmado && "marcar la casilla de que revisaste la factura",
+  ].filter(Boolean) as string[];
   const datosLineas = () =>
     lineas.map((l) => ({
       clave: l.clave || null, descripcion: l.descripcion, unidad: l.unidad || null, cantidad: Number(l.cantidad),
@@ -507,6 +518,11 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
             <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} className={sencillo ? "h-7 w-7 shrink-0" : "mt-0.5 h-4 w-4"} />
             <span>Revisé que el folio, {venta ? "el cliente, el total, " : ""}los artículos y las cantidades coinciden con la factura.</span>
           </label>
+          {faltaGuardar.length > 0 && busy !== "s" && (
+            <p className={`rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 ${sencillo ? "text-base font-semibold" : "text-sm"}`}>
+              Para poder guardar falta: {faltaGuardar.join(" · ")}.
+            </p>
+          )}
           {sencillo ? (
             <button
               type="button"
