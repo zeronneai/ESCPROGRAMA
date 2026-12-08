@@ -212,7 +212,9 @@ export function leerFacturaTexto(renglones: string[], filas?: Celda[][]): Factur
       if (/^\d{8}\s{2}/.test(t) || /^(Cadena|Sello|IMPORTE|Subtotal)/i.test(t)) break;
       const m = t.match(ESC_RE);
       if (m && !clave) clave = m[0];
-      const resto = t.replace(ESC_RE, "").trim();
+      // Datos de aduana (facturas de exportacion) no son parte del nombre.
+      if (/^(Pedimento|Fracci[oó]n arancelaria)\b/i.test(t)) break;
+      const resto = t.replace(ESC_RE, "").replace(/\s*Pedimento:.*$/i, "").trim();
       if (resto && !NUM_RE.test(resto)) descripcion = `${descripcion}${/[a-z]$/i.test(descripcion) && /^[a-z]/.test(resto) ? "" : " "}${resto}`;
       if (m) break;
     }
@@ -274,7 +276,7 @@ export function leerFacturaTexto(renglones: string[], filas?: Celda[][]): Factur
       .replace(/^[,;\s-]+|[,;\s-]+$/g, "");
     if (dir.length >= 5) entrega = { nombre: nombreE && nombreE !== vendedor ? limpiar(nombreE) : null, direccion: dir.slice(0, 300) };
   }
-  const telefono = (ci >= 0 ? lines.slice(ci).join("\n") : todo).match(/\bTEL\s*\.?\s*:[ \t]*([()\d][()\d \t-]{6,19})/i)?.[1]?.trim() ?? null;
+  const telefono = (ci >= 0 ? lines.slice(ci).join("\n") : todo).match(/\bTEL\s*\.?\s*:[ \t]*(\+?[()\d][()\d \t-]{6,19})/i)?.[1]?.trim() ?? null;
   const moneda = (todo.match(/Moneda:\s*(MXN|USD)\b/i)?.[1]?.toUpperCase() as "MXN" | "USD" | undefined) ?? null;
   const metodo = (todo.match(/M[ée]todo de pago:\s*\(?(PUE|PPD)\)?/i)?.[1]?.toUpperCase() as "PUE" | "PPD" | undefined) ?? null;
   const condiciones = lines.map((l) => l.trim()).find((l) => /^(CR[EÉ]DITO\b.*|CONTADO\b.*)$/i.test(l) && l.length <= 40) ?? null;
@@ -284,7 +286,13 @@ export function leerFacturaTexto(renglones: string[], filas?: Celda[][]): Factur
     const m = lines.map((l) => l.trim().match(re)).find(Boolean);
     return m ? num(m[1]) : null;
   };
-  const total = montoDe(/^Total\s+\$?\s*([\d,]+\.\d{2})$/i);
+  // "Total", "Total ($DOLARES)" (exportacion) o "Total: 13200.00 USD" (comercio exterior); el primero que no sea 0.
+  const totales = lines
+    .map((l) => l.trim().match(/^Total(?:\s*\([^)]*\))?\s*:?\s+\$?\s*([\d,]+\.\d{2})(?:\s*(?:MXN|USD))?$/i))
+    .filter(Boolean)
+    .map((m) => num(m![1]))
+    .filter((x): x is number => x !== null && x > 0);
+  const total = totales[0] ?? null;
   const subtotal = montoDe(/^Subtotal\s+\$?\s*([\d,]+\.\d{2})$/i);
   const uuid = todo.match(/Folio fiscal:\s*([0-9A-F-]{36})/i)?.[1]?.toUpperCase() ?? null;
   const tipoCambio = moneda === "USD" ? tipoCambioDeTexto(todo) : null;

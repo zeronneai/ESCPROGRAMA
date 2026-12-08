@@ -346,4 +346,33 @@ describe("estado de cuenta BBVA Empresas (formato nuevo dic 2026)", () => {
     expect(r.hasta).toBe("2026-12-04");
     expect(r.totalAbonos).toBeCloseTo(371876.09, 2);
   });
+  it("PDF de exportacion (cliente extranjero, en dolares): total de Total ($DOLARES) y sin datos de aduana", () => {
+    const f = leerFacturaTexto([
+      "Serie y folio: FD9999",
+      "Fecha y hora de emisión: 2026-12-08T15:19:54",
+      "Moneda: USD  Tipo de cambio:= 19.7427  Forma de pago: (99) Por definir",
+      "Método de Pago: (PPD) Pago en parcialidades o diferido",
+      "Cliente  Vendedor",
+      "CLIENTE EXTRANJERO SA DE CV",
+      "VENDEDORA PRUEBA",
+      "RFC: XEXX010101000  Id extranjero: 0000-000000-000-0",
+      "TEL :  +503 7000 0000",
+      "Clave SAT  U.med.  Nombre  Unidades  Precio  Descto.  Importe",
+      "30151505  H87 - PIEZA  Membrana Sencilla p/Impermeabilizacion, 1.10X100  002-IVA  736  200  23.00  4,600.00",
+      "ESC-TMISD-1  Pedimento: 261633416001995/23-abr.-2026/MANZANILLO",
+      "Fracción arancelaria: 5603110100  Unidad aduana: 01  Cantidad aduana: 352  Valor: 4600.00 USD",
+      "Cadena original del complemento de certificación digital del SAT:",
+      "Total: 4600.00 USD",
+      "Subtotal  4,600.00",
+      "Total ($DOLARES)  4,600.00",
+      "Total  0.00",
+    ]);
+    expect(f.moneda).toBe("USD");
+    expect(f.total).toBe(4600);
+    expect(f.subtotal).toBe(4600);
+    expect(f.telefono).toBe("+503 7000 0000");
+    expect(f.lineas).toHaveLength(1);
+    expect(f.lineas[0]).toMatchObject({ clave: "ESC-TMISD-1", cantidad: 200, precio: 23, importe: 4600 });
+    expect(f.lineas[0].descripcion).toBe("Membrana Sencilla p/Impermeabilizacion, 1.10X100");
+  });
 });
