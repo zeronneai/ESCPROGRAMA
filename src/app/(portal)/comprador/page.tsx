@@ -33,7 +33,7 @@ export default async function CompradorHome({ searchParams }: { searchParams: Pr
     // Recotizaciones que abrio el vendedor (ej. el cliente pidio mejor precio).
     supabase
       .from("quote_renegotiations")
-      .select("request_id, motivo, abierta_at, quote_requests(id, folio, customers(nombre), profiles:vendedor_id(nombre), quote_items!quote_items_request_id_fkey(estado))")
+      .select("request_id, motivo, abierta_at, quote_requests!quote_renegotiations_request_id_fkey(id, folio, customers(nombre), profiles:vendedor_id(nombre), quote_items!quote_items_request_id_fkey(estado))")
       .is("cerrada_at", null)
       .order("abierta_at"),
   ]);
