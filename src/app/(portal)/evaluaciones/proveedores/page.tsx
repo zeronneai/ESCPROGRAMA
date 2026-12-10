@@ -7,7 +7,7 @@ import { fechaLarga, loadPeriodos } from "@/lib/eval-server";
 import { clasificacionProveedor } from "@/lib/evaluaciones";
 import { createClient } from "@/lib/supabase/server";
 
-type Row = { id: string; puntaje: number | null; comprador_at: string | null; almacen_at: string | null; suppliers: { nombre: string; giro: string | null } | null };
+type Row = { id: string; puntaje: number | null; comprador_at: string | null; almacen_at: string | null; suppliers: { nombre: string; giro: string | null; activo: boolean } | null };
 
 export default async function EvalProveedores({ searchParams }: { searchParams: Promise<{ periodo?: string; ver?: string }> }) {
   const u = await requireRoles(["comprador", "almacen", "supervisor_almacen", "gerente", "ceo", "coordinador_iso"]);
@@ -15,9 +15,10 @@ export default async function EvalProveedores({ searchParams }: { searchParams: 
   const supabase = await createClient();
   const { activo, programado, historial, actual } = await loadPeriodos(supabase, "proveedores", sp.periodo);
   const { data } = actual
-    ? await supabase.from("eval_proveedor").select("id, puntaje, comprador_at, almacen_at, suppliers(nombre, giro)").eq("periodo_id", actual.id).limit(2000)
+    ? await supabase.from("eval_proveedor").select("id, puntaje, comprador_at, almacen_at, suppliers(nombre, giro, activo)").eq("periodo_id", actual.id).limit(2000)
     : { data: [] };
-  const all = ((data ?? []) as unknown as Row[]).sort((a, b) => (a.suppliers?.nombre ?? "").localeCompare(b.suppliers?.nombre ?? ""));
+  // Un proveedor dado de baja (ej. repetido que se unio con otro) sale solo si ya tenia calificacion.
+  const all = ((data ?? []) as unknown as Row[]).filter((r) => r.suppliers?.activo !== false || r.comprador_at || r.almacen_at).sort((a, b) => (a.suppliers?.nombre ?? "").localeCompare(b.suppliers?.nombre ?? ""));
   const esAlm = u.rol === "almacen" || u.rol === "supervisor_almacen";
   const mine = esAlm ? "almacen_at" : "comprador_at";
   const ver = sp.ver ?? (u.rol === "comprador" || esAlm ? "pendientes" : "todos");

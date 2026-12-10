@@ -17,6 +17,15 @@ export function planeacionSuite() {
       // 0140: el proveedor de los articulos queda en Proveedores con "Evaluar", para la evaluacion.
       const sup = (await q(w.buyer1, "select tipo, pais, evaluar from public.suppliers where lower(nombre)=lower($1)", [nombre])).rows[0];
       expect(sup).toMatchObject({ tipo: "extranjero", pais: "China", evaluar: true });
+      // 0141: queda ligado; unir un repetido pasa la evaluacion y lo deja inactivo.
+      const sid = (await q(w.buyer1, "select supplier_id from public.plan_proveedores where id=$1", [prov])).rows[0].supplier_id;
+      expect(sid).toBeTruthy();
+      const bueno = (await q(w.buyer1, "insert into public.suppliers (nombre, giro, evaluar) values ($1, 'CINTAS', true) returning id", [`${nombre}H`])).rows[0].id;
+      expect(await failure(q(w.seller1, "select public.proveedor_unir($1,$2)", [sid, bueno]))).toMatch(/comprador|permission/);
+      await q(w.buyer1, "select public.proveedor_unir($1,$2)", [sid, bueno]);
+      expect((await q(w.buyer1, "select activo, evaluar from public.suppliers where id=$1", [sid])).rows[0]).toEqual({ activo: false, evaluar: false });
+      expect((await q(w.buyer1, "select supplier_id from public.plan_proveedores where id=$1", [prov])).rows[0].supplier_id).toBe(bueno);
+      expect((await q(w.buyer1, "select pais from public.suppliers where id=$1", [bueno])).rows[0].pais).toBe("China");
       expect(await failure(q(w.buyer1, "update public.plan_proveedores set codigo='jg1' where id=$1", [prov]))).toMatch(/check constraint/);
       const clave = `ESC-T${randomUUID().slice(0, 6)}`;
       await q(w.buyer1, "insert into public.plan_articulos (clave, proveedor_id, nombre, empaque, cbm_empaque, precio) values ($1,$2,'Cinta',54,0.04,0.46)", [clave, prov]);
