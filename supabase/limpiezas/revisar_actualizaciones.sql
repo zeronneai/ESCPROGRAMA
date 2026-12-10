@@ -1,4 +1,4 @@
--- Revisa que actualizaciones (0059 a 0141) ya estan corridas en la base.
+-- Revisa que actualizaciones (0059 a 0142) ya estan corridas en la base.
 -- Pegalo en el SQL Editor de Supabase y presiona Run. No cambia nada, solo consulta.
 select actualizacion,
        case when ya then 'Ya está corrida' else 'FALTA correrla' end as estado
@@ -85,6 +85,7 @@ from (values
   ('0138 Pegatron ligar en automatico', exists (select 1 from pg_proc where proname='pegatron_auto_ligar')),
   ('0139 Recotizacion con Compras', exists (select 1 from pg_proc where proname='recotizacion_mejor_precio')),
   ('0140 Proveedores de articulos a evaluacion', exists (select 1 from pg_proc where proname='plan_proveedor_a_evaluacion')),
-  ('0141 Unir proveedores repetidos', exists (select 1 from pg_proc where proname='proveedor_unir'))
+  ('0141 Unir proveedores repetidos', exists (select 1 from pg_proc where proname='proveedor_unir')),
+  ('0142 Minutas con documento para firmar', exists (select 1 from pg_proc where proname='minuta_adjunto'))
 ) as x(actualizacion, ya)
 order by actualizacion;

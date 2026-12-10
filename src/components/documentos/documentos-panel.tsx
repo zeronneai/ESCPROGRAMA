@@ -12,7 +12,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 type Modo = { tipo: "nuevo" } | { tipo: "version"; doc: DocumentoRow } | { tipo: "editar"; doc: DocumentoRow } | { tipo: "baja"; doc: DocumentoRow } | null;
 
 /** Base de documentos: todos consultan; el Coordinador ISO sube, versiona y da de baja. */
-export function DocumentosPanel({ docs, iso, today }: { docs: DocumentoRow[]; iso: boolean; today: string }) {
+export function DocumentosPanel({ docs, iso, today, pedirFirmas = false }: { docs: DocumentoRow[]; iso: boolean; today: string; pedirFirmas?: boolean }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string>("");
   const [historial, setHistorial] = useState(false);
@@ -103,6 +103,7 @@ export function DocumentosPanel({ docs, iso, today }: { docs: DocumentoRow[]; is
                   <div className="flex shrink-0 flex-wrap gap-1.5 text-xs">
                     <a href={`/api/documentos/${d.id}`} target="_blank" rel="noreferrer" className="rounded-full bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700">Ver PDF</a>
                     <a href={`/api/documentos/${d.id}?descargar=1`} className="rounded-full border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">Descargar</a>
+                    {pedirFirmas && <a href={`/minutas/nueva?documento=${d.id}`} className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100">✍ Pedir firmas</a>}
                     {iso && d.vigente && (
                       <>
                         <button type="button" onClick={() => setModo({ tipo: "version", doc: d })} className="rounded-full border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">Nueva versión</button>

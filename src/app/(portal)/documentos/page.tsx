@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { MINUTA_CREATORS } from "@/lib/ops/roles";
 import { DocumentosPanel } from "@/components/documentos/documentos-panel";
 import { Organigrama, type DescripcionPuesto, type PersonaOrg } from "@/components/documentos/organigrama";
 import { EnviarCatalogo } from "@/components/catalogo";
@@ -42,7 +43,7 @@ export default async function Documentos() {
         <Organigrama descripciones={(desc.data ?? []) as DescripcionPuesto[]} edita={editaOrg} personas={gente.error ? [] : ((gente.data ?? []) as PersonaOrg[])} />
       )}
       {error && <Card className="border-red-200 bg-red-50 text-sm text-red-800">No se pudieron cargar los documentos: {error.message}</Card>}
-      <DocumentosPanel docs={(data ?? []) as DocumentoRow[]} iso={iso} today={DateTime.now().setZone(cfg.timezone).toISODate()!} />
+      <DocumentosPanel docs={(data ?? []) as DocumentoRow[]} iso={iso} today={DateTime.now().setZone(cfg.timezone).toISODate()!} pedirFirmas={MINUTA_CREATORS.includes(u.rol)} />
     </div>
   );
 }

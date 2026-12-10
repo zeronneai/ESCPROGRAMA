@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { enviarMinutaAction, saveMinutaAction } from "@/actions/minutas";
+import { enviarMinutaAction, quitarAdjuntoMinutaAction, saveMinutaAction, subirAdjuntoMinutaAction } from "@/actions/minutas";
 import { areaCls, useRun } from "@/components/ops-ui";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
 import { ROL_LABEL } from "@/lib/ops/roles";
@@ -9,14 +9,21 @@ import type { Rol } from "@/lib/auth/route-guard";
 import { PUNTO_VACIO, type MinutaExterno, type MinutaPunto, type MinutaRow } from "@/lib/minutas";
 
 export type MinutaUsuario = { id: string; nombre: string; rol: string };
+export type MinutaDocOpcion = { id: string; titulo: string; codigo: string | null; version: string };
+export type MinutaInicial = { tema?: string; documento_id?: string; puntos?: MinutaPunto[] };
 
 const PASOS = ["Reunión", "Puntos", "Firmas", "Revisar"] as const;
 
 /** Minuta por pasos: datos de la reunion, puntos tratados, quien firma y revision final. */
-export function MinutaForm({ minuta, firmantes: iniFirmantes, usuarios, yo, today }: { minuta: MinutaRow | null; firmantes: string[]; usuarios: MinutaUsuario[]; yo: string; today: string }) {
+export function MinutaForm({ minuta, firmantes: iniFirmantes, usuarios, yo, today, docs = [], inicial }: { minuta: MinutaRow | null; firmantes: string[]; usuarios: MinutaUsuario[]; yo: string; today: string; docs?: MinutaDocOpcion[]; inicial?: MinutaInicial }) {
   const [paso, setPaso] = useState(0);
+  // Documento para firmar: uno de Documentos o un PDF que se sube aqui.
+  const [documentoId, setDocumentoId] = useState<string>(minuta?.documento_id ?? inicial?.documento_id ?? "");
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [quitarAdj, setQuitarAdj] = useState(false);
+  const adjuntoActual = !quitarAdj ? (minuta?.adjunto_nombre ?? null) : null;
   const [v, setV] = useState({
-    tema: minuta?.tema ?? "",
+    tema: minuta?.tema ?? inicial?.tema ?? "",
     responsable: minuta?.responsable ?? "",
     lugar: minuta?.lugar ?? "",
     fecha: minuta?.fecha ?? today,
@@ -27,7 +34,7 @@ export function MinutaForm({ minuta, firmantes: iniFirmantes, usuarios, yo, toda
     proxima_hora: minuta?.proxima_hora?.slice(0, 5) ?? "",
     proxima_lugar: minuta?.proxima_lugar ?? "",
   });
-  const [puntos, setPuntos] = useState<MinutaPunto[]>(minuta?.desarrollo?.length ? minuta.desarrollo : [{ ...PUNTO_VACIO }]);
+  const [puntos, setPuntos] = useState<MinutaPunto[]>(minuta?.desarrollo?.length ? minuta.desarrollo : inicial?.puntos?.length ? inicial.puntos : [{ ...PUNTO_VACIO }]);
   const [externos, setExternos] = useState<MinutaExterno[]>(minuta?.externos ?? []);
   const [firmantes, setFirmantes] = useState<string[]>(iniFirmantes.length ? iniFirmantes : [yo]);
   const [buscar, setBuscar] = useState("");
@@ -49,12 +56,23 @@ export function MinutaForm({ minuta, firmantes: iniFirmantes, usuarios, yo, toda
     setNotice(null);
     setPaso((p) => Math.min(p + 1, PASOS.length - 1));
   };
-  const payload = () => ({ ...v, desarrollo: puntos.filter((p) => p.tema.trim()), externos: externos.filter((x) => x.nombre.trim()) });
+  const payload = () => ({ ...v, documento_id: documentoId || null, desarrollo: puntos.filter((p) => p.tema.trim()), externos: externos.filter((x) => x.nombre.trim()) });
 
   function guardar(enviar: boolean) {
     run(enviar ? "send" : "save", async () => {
       const r = await saveMinutaAction(minuta?.id ?? null, payload(), firmantes);
-      if (!r.ok || !enviar) return r;
+      if (!r.ok) return r;
+      if (quitarAdj && !archivo) {
+        const q = await quitarAdjuntoMinutaAction(r.id);
+        if (!q.ok) return q;
+      }
+      if (archivo) {
+        const fd = new FormData();
+        fd.set("file", archivo);
+        const a = await subirAdjuntoMinutaAction(r.id, fd);
+        if (!a.ok) return a;
+      }
+      if (!enviar) return r;
       const s = await enviarMinutaAction(r.id);
       return s.ok ? r : s;
     }, (r) => {
@@ -87,6 +105,28 @@ export function MinutaForm({ minuta, firmantes: iniFirmantes, usuarios, yo, toda
             <Field label="Fecha *"><Input type="date" value={v.fecha} onChange={set("fecha")} /></Field>
             <Field label="Hora de inicio"><Input type="time" value={v.hora_inicio} onChange={set("hora_inicio")} /></Field>
             <Field label="Hora de término"><Input type="time" value={v.hora_fin} onChange={set("hora_fin")} /></Field>
+          </div>
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <p className="text-sm font-semibold text-slate-800">📄 Documento para firmar (opcional)</p>
+            <p className="text-xs text-slate-500">Quienes firmen la minuta lo pueden abrir; al firmar confirman que lo leyeron. Elige uno de Documentos o sube un PDF.</p>
+            {docs.length > 0 && (
+              <select value={documentoId} onChange={(e) => setDocumentoId(e.target.value)} className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm">
+                <option value="">Sin documento de Documentos</option>
+                {docs.map((d) => <option key={d.id} value={d.id}>{d.titulo}{` (${d.codigo ? `${d.codigo} · ` : ""}v${d.version})`}</option>)}
+              </select>
+            )}
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100">
+                ⬆ {archivo || adjuntoActual ? "Cambiar PDF" : "Subir un PDF"}
+                <input type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; if (f) { setArchivo(f); setQuitarAdj(false); } }} />
+              </label>
+              {(archivo || adjuntoActual) && (
+                <span className="text-slate-700">
+                  {archivo ? archivo.name : adjuntoActual}
+                  <button type="button" onClick={() => { setArchivo(null); setQuitarAdj(true); }} className="ml-2 text-xs text-red-700 underline">Quitar</button>
+                </span>
+              )}
+            </div>
           </div>
         </Card>
       )}
@@ -127,7 +167,11 @@ export function MinutaForm({ minuta, firmantes: iniFirmantes, usuarios, yo, toda
               <p className="text-sm font-semibold text-slate-800">¿Quién debe firmar? *</p>
               <p className="text-xs text-slate-500">Les llega un aviso para revisarla y firmarla en el portal.</p>
             </div>
-            <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar persona" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar persona" className="min-w-[180px] flex-1" />
+              <Button type="button" variant="secondary" className="text-xs" onClick={() => setFirmantes((l) => [...new Set([...l, ...userOpts.map((u) => u.id)])])}>✓ Todos{buscar ? " los de la búsqueda" : ""}</Button>
+              <Button type="button" variant="ghost" className="text-xs" onClick={() => setFirmantes([])}>Ninguno</Button>
+            </div>
             <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
               {userOpts.map((u) => (
                 <li key={u.id}>

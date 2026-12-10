@@ -60,3 +60,33 @@ export async function firmarMinutaAction(id: string): Promise<Result> {
   revalidatePath(`/minutas/${id}`);
   return { ok: true };
 }
+
+
+/** PDF para firmar subido en la misma minuta (borrador). Va al bucket privado "minutas". */
+export async function subirAdjuntoMinutaAction(id: string, fd: FormData): Promise<Result> {
+  const u = await requireUser();
+  if (!MINUTA_CREATORS.includes(u.rol)) return { ok: false, error: "Las minutas las hacen los jefes de departamento." };
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Minuta inválida" };
+  const f = fd.get("file");
+  if (!(f instanceof File) || f.size === 0) return { ok: false, error: "Elige un PDF" };
+  if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) return { ok: false, error: "El documento debe ser PDF" };
+  if (f.size > 15 * 1024 * 1024) return { ok: false, error: "El PDF pesa más de 15 MB" };
+  const supabase = await createClient();
+  const path = `${id}/${crypto.randomUUID()}.pdf`;
+  const { error: up } = await supabase.storage.from("minutas").upload(path, f, { contentType: "application/pdf", upsert: false });
+  if (up) return { ok: false, error: /bucket/i.test(up.message) ? "Falta correr la actualización 0142 en la base." : up.message };
+  const { error } = await supabase.rpc("minuta_adjunto", { p_id: id, p_path: path, p_nombre: f.name.slice(0, 200) });
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  revalidatePath(`/minutas/${id}`);
+  return { ok: true };
+}
+
+export async function quitarAdjuntoMinutaAction(id: string): Promise<Result> {
+  await requireUser();
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Minuta inválida" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("minuta_adjunto", { p_id: id, p_path: null, p_nombre: null });
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  revalidatePath(`/minutas/${id}`);
+  return { ok: true };
+}

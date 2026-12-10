@@ -34,6 +34,11 @@ export interface MinutaRow {
   created_by: string;
   created_by_nombre: string | null;
   created_at: string;
+  /** Documento de Documentos que se firma de enterado con esta minuta. */
+  documento_id?: string | null;
+  /** PDF subido en la misma minuta para firmar. */
+  adjunto_path?: string | null;
+  adjunto_nombre?: string | null;
 }
 export interface MinutaFirma {
   minuta_id: string;
@@ -45,7 +50,7 @@ export interface MinutaFirma {
 }
 
 export const MINUTA_COLS =
-  "id, numero, tema, responsable, lugar, fecha, hora_inicio, hora_fin, desarrollo, externos, proxima_tema, proxima_fecha, proxima_hora, proxima_lugar, estado, enviada_at, created_by, created_by_nombre, created_at";
+  "id, numero, tema, responsable, lugar, fecha, hora_inicio, hora_fin, desarrollo, externos, proxima_tema, proxima_fecha, proxima_hora, proxima_lugar, estado, enviada_at, created_by, created_by_nombre, created_at, documento_id, adjunto_path, adjunto_nombre";
 
 const txt = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres`).optional().transform((v) => v || null);
 const hora = z.union([z.literal(""), z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, "Hora inválida")]).optional().transform((v) => v || null);
@@ -77,6 +82,7 @@ export const minutaSchema = z.object({
   proxima_fecha: fechaOpt,
   proxima_hora: hora,
   proxima_lugar: txt(200),
+  documento_id: z.union([z.literal(""), z.string().uuid()]).nullable().optional().transform((v) => v || null),
 });
 export type MinutaInput = z.input<typeof minutaSchema>;
 

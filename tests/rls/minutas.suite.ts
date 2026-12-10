@@ -50,5 +50,21 @@ export function minutasSuite() {
       expect((await q(sup.a, "select count(*)::int as n from public.minuta_usuarios()")).rows[0].n).toBeGreaterThan(3);
       expect((await q(w.seller1, "select count(*)::int as n from public.minuta_usuarios()")).rows[0].n).toBe(0);
     });
+
+    it("una minuta puede llevar un documento para firmar; solo el creador adjunta y solo en borrador", async () => {
+      const sup = await user("supervisor_finanzas");
+      const alm = await user("supervisor_almacen");
+      const doc = (await q("postgres", "insert into public.documentos (titulo, categoria, path, nombre_archivo, created_by) values ('Politica de confidencialidad', 'Política', 'x/p.pdf', 'p.pdf', $1) returning id", [sup.id])).rows[0].id;
+      const m = (await q(sup.a, "insert into public.minutas (tema, documento_id) values ('Lectura y firma', $1) returning id, documento_id", [doc])).rows[0];
+      expect(m.documento_id).toBe(doc);
+      expect(await failure(q(sup.a, "select public.minuta_adjunto($1,$2,$3)", [m.id, "otra/a.pdf", "a.pdf"]))).toMatch(/Archivo invalido/);
+      expect(await failure(q(alm.a, "select public.minuta_adjunto($1,$2,$3)", [m.id, `${m.id}/a.pdf`, "a.pdf"]))).toMatch(/No autorizado/);
+      await q(sup.a, "select public.minuta_adjunto($1,$2,$3)", [m.id, `${m.id}/a.pdf`, "a.pdf"]);
+      expect((await q(sup.a, "select adjunto_nombre from public.minutas where id=$1", [m.id])).rows[0].adjunto_nombre).toBe("a.pdf");
+      expect((await q(sup.a, "update public.minutas set adjunto_path='x' where id=$1", [m.id]).catch(() => ({ rowCount: -1 }))).rowCount).not.toBe(1);
+      await q(sup.a, "select public.minuta_firmantes($1,$2::uuid[])", [m.id, [alm.id]]);
+      await q(sup.a, "select public.minuta_enviar($1)", [m.id]);
+      expect(await failure(q(sup.a, "select public.minuta_adjunto($1,null,null)", [m.id]))).toMatch(/ya se envio/);
+    });
   });
 }
