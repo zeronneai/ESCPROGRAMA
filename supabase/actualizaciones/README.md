@@ -149,6 +149,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 132 | `0137_pegatron_cancelar_regresa.sql` | Pedidos Pegatron: cancelar una compra regresa el artículo a "Por pedir" (y arregla las ya canceladas). |
 | 133 | `0138_pegatron_ligar_automatico.sql` | Pedidos Pegatron: ligar en automático los números de parte con su clave ESC- del catálogo. |
 | 134 | `0139_recotizacion_compras.sql` | Recotización: a Compras le llega aviso, le sale en Pendientes y puede dar mejor precio (vuelve a cotizar). |
+| 135 | `0140_proveedores_articulos_evaluacion.sql` | Los proveedores de los artículos (Planeación) entran solos a Proveedores y a la Evaluación de proveedores. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

@@ -14,6 +14,9 @@ export function planeacionSuite() {
       expect(await failure(q(w.seller1, "insert into public.plan_proveedores (nombre, codigo, origen) values ($1,'JGH','china')", [nombre]))).toMatch(/row-level security/);
       const prov = (await q(w.buyer1, "insert into public.plan_proveedores (nombre, codigo, origen, entrega_dias) values ($1,'JGH','china',120) returning id", [nombre])).rows[0].id;
       expect((await q(w.seller1, "select id from public.plan_proveedores where id=$1", [prov])).rowCount).toBe(0);
+      // 0140: el proveedor de los articulos queda en Proveedores con "Evaluar", para la evaluacion.
+      const sup = (await q(w.buyer1, "select tipo, pais, evaluar from public.suppliers where lower(nombre)=lower($1)", [nombre])).rows[0];
+      expect(sup).toMatchObject({ tipo: "extranjero", pais: "China", evaluar: true });
       expect(await failure(q(w.buyer1, "update public.plan_proveedores set codigo='jg1' where id=$1", [prov]))).toMatch(/check constraint/);
       const clave = `ESC-T${randomUUID().slice(0, 6)}`;
       await q(w.buyer1, "insert into public.plan_articulos (clave, proveedor_id, nombre, empaque, cbm_empaque, precio) values ($1,$2,'Cinta',54,0.04,0.46)", [clave, prov]);
