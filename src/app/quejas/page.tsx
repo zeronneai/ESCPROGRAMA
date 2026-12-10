@@ -31,7 +31,7 @@ export default function QuejasPublico() {
         <div className="mx-auto max-w-2xl rounded-2xl bg-white p-5 shadow-xl ring-1 ring-slate-200/70 sm:p-8">
           <QuejaLinkForm hoy={hoy} />
         </div>
-        <p className="mx-auto mt-4 max-w-2xl text-center text-xs text-slate-400">ESC Representaciones · Formato ESC-SGC-FR-002 · Sus datos solo se usan para atender esta queja.</p>
+        <p className="mx-auto mt-4 max-w-2xl text-center text-xs text-slate-400">ESC Representaciones · Formato ESC-SGC-FR-002 · <a href="/aviso-de-privacidad" className="underline">Aviso de privacidad</a></p>
       </section>
     </main>
   );

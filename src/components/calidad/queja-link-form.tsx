@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { enviarQuejaLinkAction } from "@/actions/quejas-link";
 import { areaCls } from "@/components/ops-ui";
+import { AvisoPrivacidadCheck } from "@/components/aviso-privacidad-check";
 import { Alert, Button, Field, Input } from "@/components/ui";
 
 const vacio = { cliente_nombre: "", contacto_nombre: "", contacto_medio: "", referencia: "", descripcion: "" };
@@ -10,6 +11,7 @@ const vacio = { cliente_nombre: "", contacto_nombre: "", contacto_medio: "", ref
 export function QuejaLinkForm({ hoy }: { hoy: string }) {
   const [v, setV] = useState(vacio);
   const [trampa, setTrampa] = useState("");
+  const [acepto, setAcepto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [folio, setFolio] = useState<string | null>(null);
@@ -70,7 +72,8 @@ export function QuejaLinkForm({ hoy }: { hoy: string }) {
       <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label>Sitio web<input tabIndex={-1} autoComplete="off" value={trampa} onChange={(e) => setTrampa(e.target.value)} /></label>
       </div>
-      <Button type="submit" loading={busy} className="w-full sm:w-auto">Enviar queja</Button>
+      <AvisoPrivacidadCheck acepto={acepto} onChange={setAcepto} uso="atender y dar seguimiento a su queja" />
+      <Button type="submit" loading={busy} disabled={!acepto} className="w-full sm:w-auto">Enviar queja</Button>
     </form>
   );
 }
