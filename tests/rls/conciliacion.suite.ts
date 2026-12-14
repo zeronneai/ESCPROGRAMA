@@ -394,5 +394,29 @@ export function conciliacionSuite() {
       expect((await q("postgres", "select venta_id from public.conciliacion_facturas where movimiento_id=$1", [m])).rows[0].venta_id).toBe(v);
       await q(w.buyer1, "select public.perfil_portal_sencillo($1, false)", [jose.id]);
     });
+
+    it("la jefa identifica a nombre de un vendedor con facturas de antes de noviembre, o las completa despues", async () => {
+      const tag = randomUUID().slice(0, 6).toUpperCase();
+      const est = JSON.stringify({ banco: "BBVA", cuenta: "0152233" + tag.slice(0, 3), moneda: "MXN", desde: "2026-11-02", hasta: "2026-11-24", abonos: [
+        { fecha: "2026-11-19", descripcion: `SPEI JANT1-${tag}`, monto: 1160 }, { fecha: "2026-11-19", descripcion: `SPEI JANT2-${tag}`, monto: 580 }] });
+      await q(aux, "select public.conciliacion_subir($1::jsonb)", [est]);
+      const m1 = (await q(jefa, "select id from public.conciliacion_movimientos where descripcion=$1", [`SPEI JANT1-${tag}`])).rows[0].id;
+      const m2 = (await q(jefa, "select id from public.conciliacion_movimientos where descripcion=$1", [`SPEI JANT2-${tag}`])).rows[0].id;
+      // La jefa la registra en la bitacora del vendedor; otro vendedor no puede.
+      expect(await failure(q(w.seller2, "select public.venta_anterior_crear($1, 1160, 'MXN', '2026-10-10', $2)", [`J1-${tag}`, w.ids.s1]))).toMatch(/No autorizado/);
+      const v1 = (await q(jefa, "select public.venta_anterior_crear($1, 1160, 'MXN', '2026-10-10', $2) id", [`J1-${tag}`, w.ids.s1])).rows[0].id;
+      const r = (await q(jefa, "select public.conciliacion_tomar($1, $2, $3) r", [m1, [`J1-${tag}`], w.ids.s1])).rows[0].r;
+      expect(r[0].estado).toBe("pagada");
+      expect((await q("postgres", "select vendedor_id, porcentaje_cobrado::int p, anterior from public.ventas where id=$1", [v1])).rows[0]).toEqual({ vendedor_id: w.ids.s1, p: 100, anterior: true });
+      // Identificado sin decir que era anterior: queda "no esta en la bitacora" y luego se completa.
+      await q(jefa, "select public.conciliacion_tomar($1, $2, $3)", [m2, [`J2-${tag}`], w.ids.s1]);
+      const fila = (await q("postgres", "select id from public.conciliacion_facturas where movimiento_id=$1", [m2])).rows[0].id;
+      expect(await failure(q(w.seller2, "select public.conciliacion_completar_anterior($1, 580, '2026-10-12')", [fila]))).toMatch(/No autorizado/);
+      expect(await failure(q(jefa, "select public.conciliacion_completar_anterior($1, 580, '2026-11-12')", [fila]))).toMatch(/antes de noviembre/);
+      expect((await q(w.seller1, "select public.conciliacion_completar_anterior($1, 580, '2026-10-12') e", [fila])).rows[0].e).toBe("pagada");
+      const v2 = (await q("postgres", "select venta_id from public.conciliacion_facturas where id=$1", [fila])).rows[0].venta_id;
+      expect((await q("postgres", "select vendedor_id, porcentaje_cobrado::int p, fecha_cobro::text f from public.ventas where id=$1", [v2])).rows[0]).toEqual({ vendedor_id: w.ids.s1, p: 100, f: "2026-11-19" });
+      expect(await failure(q(jefa, "select public.conciliacion_completar_anterior($1, 580, '2026-10-12')", [fila]))).toMatch(/ya esta ligada/);
+    });
   });
 }

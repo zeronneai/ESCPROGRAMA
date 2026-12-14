@@ -95,15 +95,18 @@ export interface FacturaBuscada {
 }
 
 /** El vendedor escribe folios: se buscan en SUS ventas (para saber si ya la subio y si le falta comision). */
-export async function buscarFacturasAction(folios: string[]): Promise<Result<{ facturas: FacturaBuscada[] }>> {
+export async function buscarFacturasAction(folios: string[], vendedorId?: string): Promise<Result<{ facturas: FacturaBuscada[] }>> {
   const u = await requireUser();
+  // La jefa de ventas, la gerente o el CEO revisan en la bitacora del vendedor a cuyo nombre identifican el pago.
+  const vid = vendedorId && vendedorId !== u.id ? vendedorId : u.id;
+  if (vid !== u.id && (!z.string().uuid().safeParse(vid).success || !["jefe_ventas", "gerente", "ceo"].includes(u.rol))) return { ok: false, error: "No autorizado." };
   const lista = [...new Set(folios.map((f) => f.trim().toUpperCase()).filter(Boolean))].slice(0, 30);
   if (!lista.length) return { ok: true, facturas: [] };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("ventas")
     .select("id, factura, fecha, monto, moneda, porcentaje_cobrado, anterior, created_at, customers(nombre)")
-    .eq("vendedor_id", u.id)
+    .eq("vendedor_id", vid)
     .eq("tipo", "venta")
     .is("cancelada_at", null)
     .not("factura", "is", null)
@@ -156,6 +159,48 @@ export async function tomarPagoAction(movId: string, folios: string[], aNombre?:
   if (error) return { ok: false, error: parciales.length && /p_parciales|function/i.test(error.message) ? "Falta correr la actualización 0105 en la base." : msg(error.message) };
   revalidar();
   return { ok: true, resultado: (data ?? []) as { folio: string; estado: string; tardio?: boolean }[] };
+}
+
+const anteriorSchema = z.object({ folio: z.string().trim().min(2, "Pon el folio").max(40), total: z.number().positive("Pon el total neto (con IVA)").max(999_999_999), fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pon la fecha de la factura") });
+
+/**
+ * Jefa de ventas, gerente o CEO: identificar un pago a nombre de un vendedor. Las facturas de antes de noviembre
+ * que no estan en su bitacora se registran ahi (folio, fecha y total neto) y quedan pagadas o como abono.
+ */
+export async function identificarParaAction(input: { movId: string; vendedor: string; folios: string[]; anteriores: { folio: string; total: number; fecha: string }[]; parciales: string[]; moneda: "MXN" | "USD" }): Promise<Result<{ resultado: { folio: string; estado: string; tardio?: boolean }[] }>> {
+  const u = await requireUser();
+  if (!["jefe_ventas", "gerente", "ceo"].includes(u.rol)) return { ok: false, error: "No autorizado." };
+  if (!z.string().uuid().safeParse(input.movId).success || !z.string().uuid().safeParse(input.vendedor).success) return { ok: false, error: "Datos inválidos" };
+  const ants = z.array(anteriorSchema).max(30).safeParse(input.anteriores ?? []);
+  if (!ants.success) return { ok: false, error: ants.error.issues[0]?.message ?? "Datos inválidos" };
+  for (const a of ants.data) if (a.fecha >= "2026-11-01") return { ok: false, error: `${a.folio}: la fecha es de noviembre o después; esa factura se sube con su PDF.` };
+  const supabase = await createClient();
+  for (const a of ants.data) {
+    const { error } = await supabase.rpc("venta_anterior_crear", { p_folio: a.folio, p_total: a.total, p_moneda: input.moneda === "USD" ? "USD" : "MXN", p_fecha: a.fecha, p_vendedor: input.vendedor });
+    if (error) return { ok: false, error: /p_vendedor|venta_anterior_crear/.test(error.message) ? "Falta correr la actualización 0143 en la base." : `${a.folio}: ${friendlyError(error.message)}` };
+  }
+  const args: Record<string, unknown> = { p_mov: input.movId, p_folios: input.folios.map((f) => f.trim()).filter(Boolean).slice(0, 30), p_vendedor: input.vendedor };
+  const parciales = (input.parciales ?? []).map((f) => f.trim()).filter(Boolean).slice(0, 30);
+  if (parciales.length) args.p_parciales = parciales;
+  const { data, error } = await supabase.rpc("conciliacion_tomar", args);
+  if (error) return { ok: false, error: msg(error.message) };
+  revalidar();
+  return { ok: true, resultado: (data ?? []) as { folio: string; estado: string; tardio?: boolean }[] };
+}
+
+/** Una factura de un pago ya identificado que quedo "no esta en la bitacora" y es de antes de noviembre: se completa. */
+export async function completarAnteriorAction(filaId: string, total: number, fecha: string, abono: boolean): Promise<Result<{ estado: string }>> {
+  await requireUser();
+  if (!z.string().uuid().safeParse(filaId).success) return { ok: false, error: "Factura inválida" };
+  if (!(total > 0) || total > 999_999_999) return { ok: false, error: "Pon el total neto (con IVA)" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha ?? "")) return { ok: false, error: "Pon la fecha de la factura" };
+  if (fecha >= "2026-11-01") return { ok: false, error: "La fecha es de noviembre o después: esa factura se sube con su PDF en la bitácora y se liga sola." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("conciliacion_completar_anterior", { p_fila: filaId, p_total: total, p_fecha: fecha, p_abono: abono });
+  if (error) return { ok: false, error: /conciliacion_completar_anterior/.test(error.message) ? "Falta correr la actualización 0143 en la base." : friendlyError(error.message) };
+  revalidar();
+  revalidatePath("/vendedor/recepcion-facturas");
+  return { ok: true, estado: String(data ?? "") };
 }
 
 /** Soltar un abono tomado. */

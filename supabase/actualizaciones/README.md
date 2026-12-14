@@ -152,6 +152,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 135 | `0140_proveedores_articulos_evaluacion.sql` | Los proveedores de los artículos (Planeación) entran solos a Proveedores y a la Evaluación de proveedores. |
 | 136 | `0141_proveedores_unir_giro.sql` | Proveedores: ligar Planeación con Compras sin duplicar, unir repetidos (TSINGAO con TSINGHAO) y poner qué vende con sus artículos. |
 | 137 | `0142_minutas_documento_firma.sql` | Minutas con documento PDF para firmar (de Documentos o subido) y botón Todos. |
+| 138 | `0143_identificar_anteriores_a_nombre.sql` | La jefa identifica pagos a nombre de un vendedor con facturas de antes de noviembre, y se completan las que quedaron sin ligar. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

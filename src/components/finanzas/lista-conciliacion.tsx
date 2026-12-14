@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { asignarPagoAction, marcarPagadaConciliacionAction, marcarPrevioAction, quitarPrevioAction, soltarPagoAction } from "@/actions/conciliaciones";
+import { asignarPagoAction, completarAnteriorAction, marcarPagadaConciliacionAction, marcarPrevioAction, quitarPrevioAction, soltarPagoAction } from "@/actions/conciliaciones";
 import { IdentificarPara, TomarPago } from "@/components/finanzas/tomar-pago";
 import { toast } from "@/components/feedback-global";
 import { Card, Input } from "@/components/ui";
@@ -44,6 +44,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
   const vends = useMemo(() => [...new Set(movs.map(quien).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b)), [movs]);
   const [buscar, setBuscar] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
+  const [completar, setCompletar] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>(FILTRO_VACIO);
   // Un pago es "de facturas antes de noviembre" si alguna de sus facturas lo es (o se identifico antes del portal).
   const dePeriodo = (m: MovConc, p: Periodo) => !p || (p === "antes" && m.previo && m.facturas.every((f) => !f.fecha_factura)) || m.facturas.some((f) => enPeriodo(f.fecha_factura, p, f.anterior));
@@ -173,6 +174,12 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                     {m.facturas.map((f) => (
                       <span key={f.id} className={`rounded-full px-2 py-0.5 ${f.pagada ? "bg-green-100 text-green-800" : !f.venta_id ? "bg-amber-100 text-amber-800" : f.parcial ? "bg-sky-100 text-sky-800" : "bg-orange-100 text-orange-800"}`}>
                         {f.folio}: {f.pagada ? "pagada" : !f.venta_id ? "no está en la bitácora (se liga sola cuando se suba)" : f.parcial ? "abono parcial" : "sin marcar pagada"}
+                        {!f.venta_id && m.vendedor_id && (mio || modo === "direccion") && completar !== f.id && (
+                          <>
+                            {" · "}
+                            <button type="button" onClick={() => setCompletar(f.id)} className="font-semibold underline">es de antes de noviembre</button>
+                          </>
+                        )}
                         {f.venta_id && !f.pagada && (mio || modo !== "vendedor") && (
                           <>
                             {" · "}
@@ -183,6 +190,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                         )}
                       </span>
                     ))}
+                    {m.facturas.filter((f) => f.id === completar).map((f) => <CompletarAnterior key={f.id} filaId={f.id} folio={f.folio} moneda={m.moneda} onClose={() => setCompletar(null)} />)}
                   </span>
                 )}
               </span>
@@ -210,7 +218,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
               )}
               {abierto === m.id && (
                 <div className="basis-full">
-                  {modo === "direccion" ? <IdentificarPara mov={m} vendedores={vendedores} onClose={() => setAbierto(null)} /> : <TomarPago mov={m} onClose={() => setAbierto(null)} today={today} almacen={almacen} />}
+                  {modo === "direccion" ? <IdentificarPara mov={m} vendedores={vendedores} onClose={() => setAbierto(null)} uid={uid} today={today} almacen={almacen} /> : <TomarPago mov={m} onClose={() => setAbierto(null)} today={today} almacen={almacen} />}
                 </div>
               )}
             </div>
@@ -268,5 +276,33 @@ function MarcarPrevio({ mov, vendedores, onClose, soloFolios = false }: { mov: M
         <button type="button" onClick={onClose} className="text-xs text-slate-500 underline">Cancelar</button>
       </div>
     </div>
+  );
+}
+
+/** Factura de un pago ya identificado que no esta en la bitacora y es de antes de noviembre: fecha y total neto. */
+function CompletarAnterior({ filaId, folio, moneda, onClose }: { filaId: string; folio: string; moneda: string; onClose: () => void }) {
+  const router = useRouter();
+  const [pend, start] = useTransition();
+  const [fecha, setFecha] = useState("");
+  const [total, setTotal] = useState("");
+  const [abono, setAbono] = useState(false);
+  const listo = !!fecha && fecha < "2026-11-01" && Number(total) > 0;
+  const guardar = () =>
+    start(async () => {
+      const r = await completarAnteriorAction(filaId, Number(total), fecha, abono);
+      if (!r.ok) return toast(r.error, "error");
+      toast(r.estado === "parcial" ? `${folio}: abono registrado` : `${folio} quedó pagada: ya se puede entregar en Recepción de facturas`, "success");
+      onClose();
+      router.refresh();
+    });
+  return (
+    <span className="mt-1 flex w-full flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+      <b>{folio}</b> (antes de noviembre):
+      <label className="flex items-center gap-1">Fecha<input type="date" max="2026-10-31" value={fecha} onChange={(e) => setFecha(e.target.value)} className="rounded border border-slate-300 bg-white px-1.5 py-1" aria-label={`Fecha de ${folio}`} /></label>
+      <label className="flex items-center gap-1">Total neto con IVA ({moneda})<input type="number" min={0} step="0.01" value={total} onChange={(e) => setTotal(e.target.value)} className="w-28 rounded border border-slate-300 bg-white px-1.5 py-1 text-right" aria-label={`Total de ${folio}`} /></label>
+      <label className="flex items-center gap-1"><input type="checkbox" checked={abono} onChange={(e) => setAbono(e.target.checked)} />Es un abono</label>
+      <button type="button" disabled={!listo || pend} onClick={guardar} className="rounded-md bg-brand-600 px-2.5 py-1 font-semibold text-white disabled:opacity-50">{pend ? "Guardando..." : "Guardar"}</button>
+      <button type="button" onClick={onClose} className="text-slate-500 underline">Cancelar</button>
+    </span>
   );
 }
