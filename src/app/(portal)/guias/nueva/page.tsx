@@ -5,13 +5,14 @@ import { requireRoles } from "@/lib/auth/sales";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function NuevaGuia() {
-  const u = await requireRoles(["vendedor", "comprador"]);
+  const u = await requireRoles(["vendedor", "jefe_ventas", "comprador"]);
   const compras = u.rol === "comprador";
   // Facturas recientes (ya subidas como venta) para elegirlas y que se llenen los datos.
   // El vendedor ve las suyas; compras puede usar cualquiera.
   const supabase = await createClient();
   let consulta = supabase.from("ventas").select("factura, customers(nombre)");
-  if (!compras) consulta = consulta.eq("vendedor_id", u.id);
+  // La jefa de ventas puede pedirla de cualquier factura de su equipo.
+  if (!compras && u.rol !== "jefe_ventas") consulta = consulta.eq("vendedor_id", u.id);
   const { data } = await consulta
     .not("factura", "is", null)
     .is("cancelada_at", null)

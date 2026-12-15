@@ -41,6 +41,7 @@ const ACCESOS: Partial<Record<string, { href: string; label: string }[]>> = {
     { href: "/vendedor/bitacora/venta/nueva", label: "Venta sin factura" },
     { href: "/vendedor/bitacora/venta/nueva?tipo=visita", label: "Visita sin venta" },
     { href: "/consumo", label: "Aprobar consumo" },
+    { href: "/guias/nueva", label: "Pedir guía" },
   ],
   ceo: [
     { href: "/pagos?ver=por_pagar", label: "Pagos por hacer" },

@@ -33,7 +33,7 @@ export default async function Guias({ searchParams }: { searchParams: Promise<{ 
   const horario = { timezone: cfg.timezone, holidays: cfg.holidays };
   const fueraAhora = empiezaAContar(now, horario);
   const isSeller = u.rol === "vendedor";
-  const puedePedir = isSeller || u.rol === "comprador";
+  const puedePedir = isSeller || u.rol === "jefe_ventas" || u.rol === "comprador";
   const isMkt = u.rol === "marketplaces";
   const pendientes = all.filter((g) => ["solicitada", "en_proceso", "requiere_datos"].includes(g.estado));
   const rows = (ver === "pendientes" ? pendientes : ver === "listas" ? all.filter((g) => g.estado === "lista") : ver === "mias" ? all.filter((g) => g.vendedor_id === u.id) : all)
@@ -61,7 +61,7 @@ export default async function Guias({ searchParams }: { searchParams: Promise<{ 
     <div className="space-y-5">
       <PageHeader
         title="Guías de paquetería"
-        subtitle={isMkt ? "Solicitudes de los vendedores y compras. Toma la guía, genérala y súbela aquí." : isSeller ? "Pide la guía a Marketplaces y descárgala aquí cuando esté lista." : u.rol === "comprador" ? "Pide tus guías a Marketplaces y descárgalas aquí. También ves las de los vendedores." : "Seguimiento de las guías de todos los vendedores (solo lectura)."}
+        subtitle={isMkt ? "Solicitudes de los vendedores y compras. Toma la guía, genérala y súbela aquí." : isSeller ? "Pide la guía a Marketplaces y descárgala aquí cuando esté lista." : u.rol === "comprador" ? "Pide tus guías a Marketplaces y descárgalas aquí. También ves las de los vendedores." : u.rol === "jefe_ventas" ? "Pide tus guías a Marketplaces y da seguimiento a las de tus vendedores." : "Seguimiento de las guías de todos los vendedores (solo lectura)."}
         actions={puedePedir && (
           <Link href="/guias/nueva" className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700">
             <Icon name="plus" className="h-4 w-4" /> Pedir guía
