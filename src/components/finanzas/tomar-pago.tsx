@@ -317,10 +317,10 @@ export function TomarPago({ mov, onClose, today, almacen = false }: { mov: MovCo
 type FilaPara = { folio: string; tipo: "" | "anterior" | "nueva"; total: string; fecha: string; abono: boolean };
 const filaParaVacia = (folio = ""): FilaPara => ({ folio, tipo: "", total: "", fecha: "", abono: false });
 
-export function IdentificarPara({ mov, vendedores, onClose, uid, today, almacen }: { mov: MovConc; vendedores: { id: string; nombre: string }[]; onClose: () => void; uid?: string; today?: string; almacen?: boolean }) {
+export function IdentificarPara({ mov, vendedores, onClose, uid, today, almacen, fijo }: { mov: MovConc; vendedores: { id: string; nombre: string }[]; onClose: () => void; uid?: string; today?: string; almacen?: boolean; /** Siempre a nombre del unico vendedor de la lista (bitacora de apoyo). */ fijo?: boolean }) {
   const router = useRouter();
   const [pend, start] = useTransition();
-  const [quien, setQuien] = useState("");
+  const [quien, setQuien] = useState(fijo ? (vendedores[0]?.id ?? "") : "");
   const [otro, setOtro] = useState("");
   const [lista, setLista] = useState<FilaPara[]>([filaParaVacia()]);
   const [revisadas, setRevisadas] = useState<{ quien: string; facturas: FacturaBuscada[] } | null>(null);
@@ -380,18 +380,18 @@ export function IdentificarPara({ mov, vendedores, onClose, uid, today, almacen 
   return (
     <div className="mt-2 w-full space-y-3 rounded-xl border-2 border-slate-700 bg-slate-50 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-slate-900">Identificar este abono de {money2(mov.monto, mov.moneda)} a nombre de:</p>
+        <p className="font-semibold text-slate-900">Identificar este abono de {money2(mov.monto, mov.moneda)} a nombre de{fijo ? ` ${nombre}` : ":"}</p>
         <button type="button" onClick={onClose} className="text-xs text-slate-500 hover:underline">Cancelar</button>
       </div>
       {diasRestantes(mov.created_at) <= 0 && <p className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-800">Ya pasaron los 7 días: la comisión baja 10% y se paga la siguiente quincena.</p>}
-      <div className="flex flex-wrap gap-2">
+      {!fijo && <div className="flex flex-wrap gap-2">
         <select value={quien} onChange={(e) => setQuien(e.target.value)} className="rounded-md border border-slate-300 px-2 py-2 text-sm">
           <option value="">Elige al vendedor</option>
           {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}{v.id === uid ? " (yo)" : ""}</option>)}
           <option value="otro">Otro (sin usuario en el portal)</option>
         </select>
         {quien === "otro" && <input value={otro} onChange={(e) => setOtro(e.target.value)} maxLength={80} placeholder="Nombre del vendedor" className="rounded-md border border-slate-300 px-3 py-2 text-sm" />}
-      </div>
+      </div>}
       {conUsuario && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           Escribe los folios y dale <b>Revisar facturas</b>. Si una no está en la bitácora de {nombre} y es <b>de antes de noviembre</b>, pon su fecha y total neto: queda registrada y pagada, y la puede entregar en Recepción de facturas.

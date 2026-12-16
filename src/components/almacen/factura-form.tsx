@@ -50,7 +50,7 @@ const sumarDias = (fecha: string, dias: number) => {
  * sencillo: para quien casi no usa la computadora (portal sencillo). Un cuadro grande rojo "Sube tu PDF" que se
  * pone verde al leerlo, sin comisiones ni envios, y el boton de guardar grande. onLeida avisa el folio leido.
  */
-export function FacturaForm({ modo = "entrega", today, cliente = null, almacen = true, por = null, onGuardada, sencillo = false, onLeida, textoGuardar }: { modo?: "entrega" | "venta"; today?: string; cliente?: { id: string; nombre: string } | null; almacen?: boolean; por?: { id: string; nombre: string } | null; onGuardada?: (ventaId: string, folio: string) => void; sencillo?: boolean; onLeida?: (folio: string) => void; textoGuardar?: string }) {
+export function FacturaForm({ modo = "entrega", today, cliente = null, almacen = true, por = null, onGuardada, sencillo = false, onLeida, textoGuardar, volverA }: { modo?: "entrega" | "venta"; today?: string; cliente?: { id: string; nombre: string } | null; almacen?: boolean; por?: { id: string; nombre: string } | null; onGuardada?: (ventaId: string, folio: string) => void; sencillo?: boolean; onLeida?: (folio: string) => void; textoGuardar?: string; /** A donde ir despues de guardar (ej. la bitacora de apoyo). */ volverA?: string }) {
   const venta = modo === "venta";
   const [pdf, setPdf] = useState<File | null>(null);
   const [xml, setXml] = useState<File | null>(null);
@@ -254,6 +254,7 @@ export function FacturaForm({ modo = "entrega", today, cliente = null, almacen =
     }, (r) => {
       if (!r.ok) return;
       if (venta && onGuardada) return onGuardada((r as { id: string }).id, v.folio);
+      if (venta && volverA) return router.push(volverA);
       if (venta && por) return router.push(`/ventas/vendedor/${por.id}?nueva=factura`);
       router.push(venta ? `/vendedor/bitacora/venta/${(r as { id: string }).id}?nueva=factura` : `/entregas/${(r as { id: string }).id}?nueva=1`);
     });

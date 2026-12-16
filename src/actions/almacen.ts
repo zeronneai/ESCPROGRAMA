@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth/guards";
 import { ALMACEN, SUBEN_FACTURA, type TipoRecepcion } from "@/lib/almacen";
 import { friendlyError } from "@/lib/quotes/server";
 import { almacenVentasActivo } from "@/lib/almacen-ventas";
+import { apoyaA } from "@/lib/apoyo";
 import { createClient } from "@/lib/supabase/server";
 import type { Result } from "./requests";
 
@@ -287,7 +288,8 @@ export async function ventaDesdeFacturaAction(fd: FormData): Promise<Result<{ id
   };
   // La jefa puede subir la factura a nombre de un vendedor (vacaciones, etc.).
   const por = String(fd.get("por") ?? "");
-  const aNombreDe = u.rol === "jefe_ventas" && /^[0-9a-f-]{36}$/i.test(por) && por !== u.id ? por : null;
+  // Tambien quien lleva la bitacora de otro vendedor (ej. Berenice la de Jose Ortiz).
+  const aNombreDe = /^[0-9a-f-]{36}$/i.test(por) && por !== u.id && (u.rol === "jefe_ventas" || (await apoyaA(supabase, por))) ? por : null;
   const { data, error } = aNombreDe
     ? await supabase.rpc("venta_desde_factura_por", { p: datosRpc, p_vendedor: aNombreDe })
     : await supabase.rpc("venta_desde_factura", { p: datosRpc });
@@ -295,7 +297,10 @@ export async function ventaDesdeFacturaAction(fd: FormData): Promise<Result<{ id
     if (aNombreDe && /venta_desde_factura_por/.test(error.message)) return { ok: false, error: "Falta correr la actualización 0065 en la base para subir facturas a nombre de un vendedor." };
     return { ok: false, error: friendlyError(error.message) };
   }
-  if (aNombreDe) revalidatePath(`/ventas/vendedor/${aNombreDe}`);
+  if (aNombreDe) {
+    revalidatePath(`/ventas/vendedor/${aNombreDe}`);
+    revalidatePath(`/apoyo/${aNombreDe}`, "layout");
+  }
   const r = data as { venta_id: string; ligada_anterior?: boolean };
   // Si ya habia un pago apartado en Conciliaciones con este folio, se liga y queda pagada con la fecha del abono.
   await supabase.rpc("conciliacion_ligar_venta", { p_venta: r.venta_id });

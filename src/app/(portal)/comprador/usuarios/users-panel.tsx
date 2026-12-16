@@ -4,6 +4,7 @@ import {
   createUserAction,
   resetAllPasswordsAction,
   resetPasswordAction,
+  setApoyoAction,
   setPortalSencilloAction,
   setUserActiveAction,
   updateUserNameAction,
@@ -31,7 +32,7 @@ const fmt = (iso: string | null) =>
 
 type RolNuevo = Rol;
 
-export function UsersPanel({ users, meId }: { users: UserRow[]; meId: string }) {
+export function UsersPanel({ users, meId, apoyos = {} }: { users: UserRow[]; meId: string; /** vendedor -> quien lleva su bitacora */ apoyos?: Record<string, string> }) {
   const [pending, start] = useTransition();
   const [notice, setNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [secret, setSecret] = useState<{ para: string; password: string } | null>(null);
@@ -220,6 +221,20 @@ export function UsersPanel({ users, meId }: { users: UserRow[]; meId: string }) 
                     >
                       {u.portal_sencillo ? "Portal sencillo ✓" : "Portal sencillo"}
                     </button>
+                  )}
+                  {u.rol === "vendedor" && (
+                    <label className="mt-1 flex items-center gap-1 text-xs text-slate-600" title="Esa persona puede subir sus facturas, identificar sus pagos y entregarlas a finanzas a su nombre (le sale «Bitácora ...» en su menú).">
+                      Su bitácora la lleva:
+                      <select
+                        value={apoyos[u.id] ?? ""}
+                        disabled={pending}
+                        onChange={(e) => run(() => setApoyoAction(u.id, e.target.value || null))}
+                        className="rounded border border-slate-300 px-1 py-0.5 text-xs"
+                      >
+                        <option value="">Él mismo</option>
+                        {users.filter((x) => x.activo && x.id !== u.id && (x.rol === "vendedor" || x.rol === "jefe_ventas")).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                      </select>
+                    </label>
                   )}
                 </td>
                 <td className="px-3 py-2">

@@ -150,3 +150,14 @@ export async function setPortalSencilloAction(userId: string, on: boolean): Prom
   revalidatePath("/comprador/usuarios");
   return { ok: true };
 }
+
+/** Quien lleva la bitacora de un vendedor (ej. Berenice la de Jose Ortiz): sube sus facturas, identifica sus pagos y las entrega. */
+export async function setApoyoAction(vendedorId: string, ayudanteId: string | null): Promise<UserActionResult> {
+  await requireBuyer();
+  if (!z.string().uuid().safeParse(vendedorId).success || (ayudanteId && !z.string().uuid().safeParse(ayudanteId).success)) return { ok: false, error: "Usuario invalido" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("apoyo_poner", { p_vendedor: vendedorId, p_ayudante: ayudanteId || null });
+  if (error) return { ok: false, error: /apoyo_poner/.test(error.message) ? "Falta correr la actualización 0144 en la base." : error.message };
+  revalidatePath("/comprador/usuarios");
+  return { ok: true };
+}

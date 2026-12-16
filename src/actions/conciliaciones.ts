@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/guards";
 import { friendlyError } from "@/lib/quotes/server";
+import { apoyaA } from "@/lib/apoyo";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Result } from "./requests";
 
@@ -99,10 +101,14 @@ export async function buscarFacturasAction(folios: string[], vendedorId?: string
   const u = await requireUser();
   // La jefa de ventas, la gerente o el CEO revisan en la bitacora del vendedor a cuyo nombre identifican el pago.
   const vid = vendedorId && vendedorId !== u.id ? vendedorId : u.id;
-  if (vid !== u.id && (!z.string().uuid().safeParse(vid).success || !["jefe_ventas", "gerente", "ceo"].includes(u.rol))) return { ok: false, error: "No autorizado." };
+  if (vid !== u.id && !z.string().uuid().safeParse(vid).success) return { ok: false, error: "No autorizado." };
   const lista = [...new Set(folios.map((f) => f.trim().toUpperCase()).filter(Boolean))].slice(0, 30);
   if (!lista.length) return { ok: true, facturas: [] };
-  const supabase = await createClient();
+  const sesion = await createClient();
+  // Quien lleva la bitacora de otro vendedor (ej. Berenice la de Jose Ortiz) no ve sus ventas: se buscan con permisos del servidor.
+  const apoyo = vid !== u.id && !["jefe_ventas", "gerente", "ceo"].includes(u.rol);
+  if (apoyo && !(await apoyaA(sesion, vid))) return { ok: false, error: "No autorizado." };
+  const supabase = apoyo ? createAdminClient() : sesion;
   const { data, error } = await supabase
     .from("ventas")
     .select("id, factura, fecha, monto, moneda, porcentaje_cobrado, anterior, created_at, customers(nombre)")
@@ -169,12 +175,12 @@ const anteriorSchema = z.object({ folio: z.string().trim().min(2, "Pon el folio"
  */
 export async function identificarParaAction(input: { movId: string; vendedor: string; folios: string[]; anteriores: { folio: string; total: number; fecha: string }[]; parciales: string[]; moneda: "MXN" | "USD" }): Promise<Result<{ resultado: { folio: string; estado: string; tardio?: boolean }[] }>> {
   const u = await requireUser();
-  if (!["jefe_ventas", "gerente", "ceo"].includes(u.rol)) return { ok: false, error: "No autorizado." };
   if (!z.string().uuid().safeParse(input.movId).success || !z.string().uuid().safeParse(input.vendedor).success) return { ok: false, error: "Datos inválidos" };
   const ants = z.array(anteriorSchema).max(30).safeParse(input.anteriores ?? []);
   if (!ants.success) return { ok: false, error: ants.error.issues[0]?.message ?? "Datos inválidos" };
   for (const a of ants.data) if (a.fecha >= "2026-11-01") return { ok: false, error: `${a.folio}: la fecha es de noviembre o después; esa factura se sube con su PDF.` };
   const supabase = await createClient();
+  if (!["jefe_ventas", "gerente", "ceo"].includes(u.rol) && !(await apoyaA(supabase, input.vendedor))) return { ok: false, error: "No autorizado." };
   for (const a of ants.data) {
     const { error } = await supabase.rpc("venta_anterior_crear", { p_folio: a.folio, p_total: a.total, p_moneda: input.moneda === "USD" ? "USD" : "MXN", p_fecha: a.fecha, p_vendedor: input.vendedor });
     if (error) return { ok: false, error: /p_vendedor|venta_anterior_crear/.test(error.message) ? "Falta correr la actualización 0143 en la base." : `${a.folio}: ${friendlyError(error.message)}` };
@@ -185,6 +191,7 @@ export async function identificarParaAction(input: { movId: string; vendedor: st
   const { data, error } = await supabase.rpc("conciliacion_tomar", args);
   if (error) return { ok: false, error: msg(error.message) };
   revalidar();
+  revalidatePath(`/apoyo/${input.vendedor}`, "layout");
   return { ok: true, resultado: (data ?? []) as { folio: string; estado: string; tardio?: boolean }[] };
 }
 

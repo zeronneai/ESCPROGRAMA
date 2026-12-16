@@ -21,7 +21,7 @@ const fecha = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("es-MX
  * - direccion (jefa, gerente, CEO): ademas identifica a nombre de un vendedor.
  * Cada abono tiene 7 dias para identificarse; despues pasa a "No identificados" (rojo).
  */
-export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, today, almacen, puedePrevio, puedeAvisar }: { movs: MovConc[]; modo: "vendedor" | "finanzas" | "direccion"; uid: string; vendedores?: { id: string; nombre: string }[]; inicial?: Ver; today?: string; almacen?: boolean; /** Jefa, gerente, CEO o comprador: marcar pagos identificados antes del portal. */ puedePrevio?: boolean; /** Jefa de ventas o gerente: avisar a que vendedor es cada pago. */ puedeAvisar?: boolean }) {
+export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, today, almacen, puedePrevio, puedeAvisar }: { movs: MovConc[]; /** apoyo: quien lleva la bitacora de otro vendedor (uid = ese vendedor; vendedores = solo el). */ modo: "vendedor" | "finanzas" | "direccion" | "apoyo"; uid: string; vendedores?: { id: string; nombre: string }[]; inicial?: Ver; today?: string; almacen?: boolean; /** Jefa, gerente, CEO o comprador: marcar pagos identificados antes del portal. */ puedePrevio?: boolean; /** Jefa de ventas o gerente: avisar a que vendedor es cada pago. */ puedeAvisar?: boolean }) {
   const router = useRouter();
   const [pend, startT] = useTransition();
   const [enCurso, setEnCurso] = useState<string | null>(null);
@@ -33,7 +33,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
     });
   };
   const ocupado = (id: string) => pend && enCurso === id;
-  const [ver, setVer] = useState<Ver>(inicial ?? (modo === "vendedor" ? "libres" : "todos"));
+  const [ver, setVer] = useState<Ver>(inicial ?? (modo === "vendedor" || modo === "apoyo" ? "libres" : "todos"));
   const vencido = (m: MovConc) => !m.tomado_por && diasRestantes(m.created_at) <= 0;
   const [cuenta, setCuenta] = useState<string>("");
   // Por vendedor (finanzas, jefa, gerente): a nombre de quien quedo cada pago.
@@ -57,14 +57,14 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
     if (ver === "identificados" && !m.tomado_por) return false;
     if (ver === "previos" && !m.previo) return false;
     if (ver === "mios" && m.vendedor_id !== uid) return false;
-    if (ver === "avisados" && !(m.asignado_a && !m.tomado_por && (modo !== "vendedor" || m.asignado_a === uid))) return false;
+    if (ver === "avisados" && !(m.asignado_a && !m.tomado_por && ((modo !== "vendedor" && modo !== "apoyo") || m.asignado_a === uid))) return false;
     if (cuenta && `${m.banco}|${m.cuenta ?? ""}` !== cuenta) return false;
     if (!dePeriodo(m, filtro.periodo) || !enRango(m.fecha, filtro)) return false;
     if (vend && quien(m) !== vend) return false;
     if (t && !(m.descripcion.toLowerCase().includes(t) || (m.referencia ?? "").toLowerCase().includes(t) || m.facturas.some((f) => f.folio.toLowerCase().includes(t)) || (tn > 0 && Math.abs(m.monto - tn) < 1))) return false;
     return true;
   });
-  const cuenta_ = (v: Ver) => movs.filter((m) => (v === "libres" ? !m.tomado_por && !vencido(m) : v === "vencidos" ? vencido(m) : v === "mios" ? m.vendedor_id === uid : v === "avisados" ? !!m.asignado_a && !m.tomado_por && (modo !== "vendedor" || m.asignado_a === uid) : v === "identificados" ? !!m.tomado_por : v === "previos" ? !!m.previo : true)).length;
+  const cuenta_ = (v: Ver) => movs.filter((m) => (v === "libres" ? !m.tomado_por && !vencido(m) : v === "vencidos" ? vencido(m) : v === "mios" ? m.vendedor_id === uid : v === "avisados" ? !!m.asignado_a && !m.tomado_por && ((modo !== "vendedor" && modo !== "apoyo") || m.asignado_a === uid) : v === "identificados" ? !!m.tomado_por : v === "previos" ? !!m.previo : true)).length;
   const soltar = (m: MovConc) =>
     start(async () => {
       const r = await soltarPagoAction(m.id);
@@ -111,7 +111,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
             {cuentas.map((c) => <option key={`${c.banco}|${c.cuenta ?? ""}`} value={`${c.banco}|${c.cuenta ?? ""}`}>{c.banco} ···{(c.cuenta ?? "").slice(-4)}{c.moneda === "USD" ? " (USD)" : ""}</option>)}
           </select>
         )}
-        {modo !== "vendedor" && vends.length > 0 && (
+        {modo !== "vendedor" && modo !== "apoyo" && vends.length > 0 && (
           <select value={vend} onChange={(e) => { setVend(e.target.value); if (e.target.value && ver !== "todos") setVer("identificados"); }} className="rounded-md border border-slate-300 px-2 py-1 text-sm" aria-label="Vendedor">
             <option value="">Todos los vendedores</option>
             {vends.map((v) => <option key={v} value={v}>{v}</option>)}
@@ -130,7 +130,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
       <Card className="divide-y divide-slate-100 p-0">
         {lista.slice(0, 400).map((m) => {
           const mio = m.vendedor_id === uid;
-          const puedeSoltar = m.tomado_por && !m.previo && (modo !== "vendedor" || (m.tomado_por === uid && !m.facturas.some((f) => f.marco_pagada)));
+          const puedeSoltar = modo !== "apoyo" && m.tomado_por && !m.previo && (modo !== "vendedor" || (m.tomado_por === uid && !m.facturas.some((f) => f.marco_pagada)));
           const dias = diasRestantes(m.created_at);
           const rojo = !m.tomado_por && dias <= 0;
           return (
@@ -139,10 +139,10 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
               <span className="min-w-0 flex-1 text-sm">
                 <span className="text-slate-800">{m.descripcion || "(sin descripción)"}</span>
                 <span className="block text-xs text-slate-400">{m.banco} ···{(m.cuenta ?? "").slice(-4)}{m.referencia ? ` · Ref. ${m.referencia}` : ""}</span>
-                {!m.tomado_por && !m.previo && m.asignado_a && modo === "vendedor" && m.asignado_a === uid && (
+                {!m.tomado_por && !m.previo && m.asignado_a && (modo === "vendedor" || modo === "apoyo") && m.asignado_a === uid && (
                   <span className="mt-1 mr-1 inline-block rounded-full bg-violet-600 px-2 py-0.5 text-xs font-bold text-white">La jefa de ventas dice que este pago es tuyo: identifícalo</span>
                 )}
-                {!m.tomado_por && !m.previo && modo !== "vendedor" && (puedeAvisar ? (
+                {!m.tomado_por && !m.previo && modo !== "vendedor" && modo !== "apoyo" && (puedeAvisar ? (
                   <label className="mt-1 mr-1 inline-flex items-center gap-1 text-xs text-slate-600">
                     {m.asignado_a ? <span className="rounded-full bg-violet-100 px-2 py-0.5 font-semibold text-violet-800">Avisado a</span> : "Avisar a:"}
                     <select value={m.asignado_a ?? ""} disabled={ocupado(m.id)} onChange={(e) => avisar(m, e.target.value)} className={`rounded-md border px-1.5 py-0.5 text-xs ${m.asignado_a ? "border-violet-300 bg-violet-50 font-semibold text-violet-900" : "border-slate-300"}`} aria-label="Avisar al vendedor">
@@ -169,7 +169,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                 )}
                 {m.tomado_por && !m.previo && (
                   <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className={`rounded-full px-2 py-0.5 font-semibold ${mio ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700"}`}>{mio ? (m.tomado_por === uid ? "Tomado por ti" : "Identificado a tu nombre") : (m.tomado_para ? `Identificado a nombre de ${m.tomado_para}` : `Tomado por ${m.tomado_nombre ?? "otro vendedor"}`)}</span>
+                    <span className={`rounded-full px-2 py-0.5 font-semibold ${mio ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700"}`}>{mio ? (modo === "apoyo" ? `Identificado a nombre de ${vendedores[0]?.nombre ?? "él"}` : m.tomado_por === uid ? "Tomado por ti" : "Identificado a tu nombre") : (m.tomado_para ? `Identificado a nombre de ${m.tomado_para}` : `Tomado por ${m.tomado_nombre ?? "otro vendedor"}`)}</span>
                     {m.tardio && <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800">Identificado tarde: comisión −10%, siguiente quincena</span>}
                     {m.facturas.map((f) => (
                       <span key={f.id} className={`rounded-full px-2 py-0.5 ${f.pagada ? "bg-green-100 text-green-800" : !f.venta_id ? "bg-amber-100 text-amber-800" : f.parcial ? "bg-sky-100 text-sky-800" : "bg-orange-100 text-orange-800"}`}>
@@ -180,7 +180,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                             <button type="button" onClick={() => setCompletar(f.id)} className="font-semibold underline">es de antes de noviembre</button>
                           </>
                         )}
-                        {f.venta_id && !f.pagada && (mio || modo !== "vendedor") && (
+                        {f.venta_id && !f.pagada && modo !== "apoyo" && (mio || modo !== "vendedor") && (
                           <>
                             {" · "}
                             {modo === "vendedor" && <Link href={`/vendedor/bitacora/venta/${f.venta_id}?comision=1#comision`} className="underline">poner comisión</Link>}
@@ -198,7 +198,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
                 <span className="block text-base font-bold tabular-nums text-slate-900">{money2(m.monto, m.moneda)}</span>
                 {m.moneda === "USD" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">Dólares</span>}
                 <span className="mt-1 flex justify-end gap-2 text-xs">
-                  {modo === "vendedor" && !m.tomado_por && abierto !== m.id && (
+                  {(modo === "vendedor" || modo === "apoyo") && !m.tomado_por && abierto !== m.id && (
                     <button type="button" onClick={() => setAbierto(m.id)} className="rounded-full bg-brand-700 px-3 py-1 font-semibold text-white hover:bg-brand-800">Identificar</button>
                   )}
                   {modo === "direccion" && !m.tomado_por && abierto !== m.id && (
@@ -218,7 +218,7 @@ export function ListaConciliacion({ movs, modo, uid, vendedores = [], inicial, t
               )}
               {abierto === m.id && (
                 <div className="basis-full">
-                  {modo === "direccion" ? <IdentificarPara mov={m} vendedores={vendedores} onClose={() => setAbierto(null)} uid={uid} today={today} almacen={almacen} /> : <TomarPago mov={m} onClose={() => setAbierto(null)} today={today} almacen={almacen} />}
+                  {modo === "apoyo" ? <IdentificarPara mov={m} vendedores={vendedores} fijo onClose={() => setAbierto(null)} /> : modo === "direccion" ? <IdentificarPara mov={m} vendedores={vendedores} onClose={() => setAbierto(null)} uid={uid} today={today} almacen={almacen} /> : <TomarPago mov={m} onClose={() => setAbierto(null)} today={today} almacen={almacen} />}
                 </div>
               )}
             </div>

@@ -11,5 +11,8 @@ export default async function UsuariosPage() {
   // Sin la actualizacion 0124 no existe portal_sencillo.
   if (r.error) r = await leer(base);
   const data = r.data as unknown as UserRow[] | null;
-  return <UsersPanel users={(data ?? []) as UserRow[]} meId={me.id} />;
+  // Quien lleva la bitacora de cada vendedor (sin la 0144 no existe la tabla).
+  const { data: aps } = await supabase.from("vendedor_apoyos").select("vendedor_id, ayudante_id");
+  const apoyos = Object.fromEntries(((aps ?? []) as { vendedor_id: string; ayudante_id: string }[]).map((a) => [a.vendedor_id, a.ayudante_id]));
+  return <UsersPanel users={(data ?? []) as UserRow[]} meId={me.id} apoyos={apoyos} />;
 }

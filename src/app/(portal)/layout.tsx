@@ -21,6 +21,7 @@ import { PortalNav, type NavItem } from "@/components/portal-nav";
 import { SoloVerBanner } from "@/components/solo-ver-banner";
 import { requireUser } from "@/lib/auth/guards";
 import { almacenVentasActivo, RUTAS_ALMACEN_VENTAS } from "@/lib/almacen-ventas";
+import { misApoyos } from "@/lib/apoyo";
 import { createClient } from "@/lib/supabase/server";
 import type { Rol } from "@/lib/auth/route-guard";
 
@@ -269,7 +270,9 @@ export default async function PortalLayout({ children }: { children: React.React
   const rh = [{ href: "/rrhh", label: "Vacaciones y permisos", short: "Vacaciones", icon: "calendar" as const, secondary: true }, ...(user.rol === "gerente" || user.rol === "ceo" ? [{ href: "/rrhh/gerencia", label: "Vacaciones: administrar", short: "RR.HH.", icon: "users" as const, secondary: true }] : [])];
   // Bitacora de incidencias (ESC-ALM-FR-003): la llena el supervisor de almacen.
   const inc = ["supervisor_almacen", "jefe_ventas", "gerente", "ceo", "coordinador_iso", "comprador"].includes(user.rol) ? [{ href: "/incidencias", label: "Bitácora de incidencias", short: "Incidencias", icon: "alert" as const, secondary: user.rol !== "supervisor_almacen" }] : [];
-  const nav = [...base, ...inc, ...rh, ...(captura ? [{ href: "/captura-ventas", label: "Sumar ventas de José Ortiz", short: "Sumar", icon: "dollar" as const, secondary: true }] : [])].filter((i) => almacenOn || !RUTAS_ALMACEN_VENTAS.includes(i.href));
+  // Bitacora de otro vendedor que lleva este usuario (ej. Berenice la de Jose Ortiz).
+  const apoyos = user.rol === "vendedor" || user.rol === "jefe_ventas" ? await misApoyos(await createClient()) : [];
+  const nav = [...base, ...apoyos.map((a) => ({ href: `/apoyo/${a.id}`, label: `Bitácora ${a.nombre}`, short: a.nombre.split(" ")[0], icon: "target" as const, match: [`/apoyo/${a.id}`] })), ...inc, ...rh, ...(captura ? [{ href: "/captura-ventas", label: "Sumar ventas de José Ortiz", short: "Sumar", icon: "dollar" as const, secondary: true }] : [])].filter((i) => almacenOn || !RUTAS_ALMACEN_VENTAS.includes(i.href));
   return (
     <div className="min-h-screen">
       <Suspense fallback={null}>

@@ -418,5 +418,30 @@ export function conciliacionSuite() {
       expect((await q("postgres", "select vendedor_id, porcentaje_cobrado::int p, fecha_cobro::text f from public.ventas where id=$1", [v2])).rows[0]).toEqual({ vendedor_id: w.ids.s1, p: 100, f: "2026-11-19" });
       expect(await failure(q(jefa, "select public.conciliacion_completar_anterior($1, 580, '2026-10-12')", [fila]))).toMatch(/ya esta ligada/);
     });
+
+    it("quien apoya a un vendedor sube, identifica y entrega sus facturas a su nombre", async () => {
+      const tag = randomUUID().slice(0, 6).toUpperCase();
+      const est = JSON.stringify({ banco: "BBVA", cuenta: "0152244" + tag.slice(0, 3), moneda: "MXN", desde: "2026-11-02", hasta: "2026-11-24", abonos: [
+        { fecha: "2026-11-18", descripcion: `SPEI APOYO-${tag}`, monto: 2320 }] });
+      await q(aux, "select public.conciliacion_subir($1::jsonb)", [est]);
+      const mov = (await q(w.seller2, "select id from public.conciliacion_movimientos where descripcion=$1", [`SPEI APOYO-${tag}`])).rows[0].id;
+      // Sin apoyo no puede nada a nombre de otro.
+      expect(await failure(q(w.seller2, "select public.venta_anterior_crear($1, 2320, 'MXN', '2026-10-15', $2)", [`AP-${tag}`, w.ids.s1]))).toMatch(/No autorizado/);
+      expect(await failure(q(w.seller2, "select public.apoyo_poner($1, $2)", [w.ids.s1, w.ids.s2]))).toMatch(/No autorizado/);
+      await q(jefa, "select public.apoyo_poner($1, $2)", [w.ids.s1, w.ids.s2]);
+      expect((await q(w.seller2, "select nombre from public.mis_apoyos()")).rows.length).toBe(1);
+      const v = (await q(w.seller2, "select public.venta_anterior_crear($1, 2320, 'MXN', '2026-10-15', $2) id", [`AP-${tag}`, w.ids.s1])).rows[0].id;
+      expect((await q("postgres", "select vendedor_id from public.ventas where id=$1", [v])).rows[0].vendedor_id).toBe(w.ids.s1);
+      // Su propia bitacora no se mezcla: la venta no es visible para ella.
+      expect((await q(w.seller2, "select count(*)::int n from public.ventas where id=$1", [v])).rows[0].n).toBe(0);
+      const r = (await q(w.seller2, "select public.conciliacion_tomar($1, $2, $3) r", [mov, [`AP-${tag}`], w.ids.s1])).rows[0].r;
+      expect(r[0].estado).toBe("pagada");
+      expect((await q("postgres", "select vendedor_id, tomado_por from public.conciliacion_movimientos where id=$1", [mov])).rows[0]).toEqual({ vendedor_id: w.ids.s1, tomado_por: w.ids.s2 });
+      const ent = (await q(w.seller2, "select public.facturas_entregar($1::jsonb) id", [JSON.stringify({ vendedor: w.ids.s1, pagos: [{ fecha: "2026-11-18", monto: 2320, moneda: "MXN", forma: "transferencia", ventas: [v] }] })])).rows[0].id;
+      expect((await q("postgres", "select vendedor_id from public.factura_entregas where id=$1", [ent])).rows[0].vendedor_id).toBe(w.ids.s1);
+      // Al quitar el apoyo ya no puede.
+      await q(jefa, "select public.apoyo_poner($1, null)", [w.ids.s1]);
+      expect(await failure(q(w.seller2, "select public.facturas_entregar($1::jsonb)", [JSON.stringify({ vendedor: w.ids.s1, pagos: [{ fecha: "2026-11-18", monto: 1, moneda: "MXN", forma: "transferencia", ventas: [v] }] })]))).toMatch(/No autorizado/);
+    });
   });
 }

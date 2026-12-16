@@ -41,7 +41,7 @@ export interface EntregaPayload {
 }
 
 /** demo: en la demostracion no se guarda en la base; se pasa la entrega a quien la simula. */
-export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponible[]; demo?: (p: EntregaPayload) => void }) {
+export function EntregarFacturas({ facturas, demo, vendedor }: { facturas: FacturaDisponible[]; demo?: (p: EntregaPayload) => void; /** Entregar a nombre de otro vendedor (quien lleva su bitacora). */ vendedor?: string }) {
   const router = useRouter();
   const [pend, start] = useTransition();
   const [buscar, setBuscar] = useState("");
@@ -121,7 +121,7 @@ export function EntregarFacturas({ facturas, demo }: { facturas: FacturaDisponib
       };
       if (demo) demo(payload);
       else {
-        const r = await entregarFacturasAction(payload);
+        const r = await entregarFacturasAction(vendedor ? { ...payload, vendedor } : payload);
         if (!r.ok) return toast(r.error, "error");
       }
       toast(`Listo: entregaste ${elegidas.length} factura(s) a finanzas.`, "success");

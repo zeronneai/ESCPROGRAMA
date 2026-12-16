@@ -15,7 +15,7 @@ const pagoSchema = z.object({
   referencia: z.string().max(120).optional().default(""),
   ventas: z.array(z.string().uuid()).min(1, "Cada pago debe cubrir al menos una factura"),
 });
-const entregaSchema = z.object({ notas: z.string().max(1000).optional().default(""), pagos: z.array(pagoSchema).min(1, "Agrega al menos un pago") });
+const entregaSchema = z.object({ notas: z.string().max(1000).optional().default(""), pagos: z.array(pagoSchema).min(1, "Agrega al menos un pago"), vendedor: z.string().uuid().optional() });
 
 const falta = (m: string) => /facturas_entregar|factura_revisar|factura_entrega_nota|does not exist/.test(m);
 
@@ -34,7 +34,8 @@ export async function entregarFacturasAction(input: unknown): Promise<Result<{ i
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("facturas_entregar", { p: p.data });
   if (error) return { ok: false, error: falta(error.message) ? "Falta correr la actualización 0070 en la base." : friendlyError(error.message) };
-  revalidar();
+  revalidar(p.data.vendedor);
+  if (p.data.vendedor) revalidatePath(`/apoyo/${p.data.vendedor}`, "layout");
   return { ok: true, id: data as string };
 }
 
