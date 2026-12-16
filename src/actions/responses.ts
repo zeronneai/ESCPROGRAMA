@@ -116,3 +116,29 @@ export async function respondNotFoundAction(itemId: string, nota: string): Promi
   if (rh) revalidatePath(`/comprador/solicitudes/${rh.requestId}`);
   return { ok: true };
 }
+
+/** Compras encontro otro precio para lo mismo: agrega otra opcion de la partida (se cotiza aparte). */
+export async function otraOpcionAction(itemId: string): Promise<Result<{ id: string }>> {
+  await requireBuyer();
+  if (!z.string().uuid().safeParse(itemId).success) return { ok: false, error: "Partida inválida" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("partida_otra_opcion", { p_item: itemId });
+  if (error) return { ok: false, error: /partida_otra_opcion/.test(error.message) ? "Falta correr la actualización 0145 en la base." : friendlyError(error.message) };
+  const { data: it } = await supabase.from("quote_items").select("request_id").eq("id", itemId).maybeSingle();
+  revalidatePath("/comprador");
+  if (it?.request_id) revalidatePath(`/comprador/solicitudes/${it.request_id}`);
+  return { ok: true, id: String(data) };
+}
+
+/** Quitar una opcion que agrego compras, mientras no se haya cotizado. */
+export async function quitarOpcionAction(itemId: string): Promise<Result> {
+  await requireBuyer();
+  if (!z.string().uuid().safeParse(itemId).success) return { ok: false, error: "Partida inválida" };
+  const supabase = await createClient();
+  const { data: it } = await supabase.from("quote_items").select("request_id").eq("id", itemId).maybeSingle();
+  const { error } = await supabase.rpc("partida_quitar_opcion", { p_item: itemId });
+  if (error) return { ok: false, error: friendlyError(error.message) };
+  revalidatePath("/comprador");
+  if (it?.request_id) revalidatePath(`/comprador/solicitudes/${it.request_id}`);
+  return { ok: true };
+}

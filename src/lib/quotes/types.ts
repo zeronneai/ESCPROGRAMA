@@ -113,6 +113,8 @@ export interface ItemRow {
   notas: string | null;
   estado: ItemStatus;
   not_found_note: string | null;
+  /** Otra opcion (otro precio) que agrego compras de esta partida. */
+  opcion_de?: string | null;
   first_response_at: string | null;
   item_references: ReferenceRow[];
   item_quotes: QuoteRow[];

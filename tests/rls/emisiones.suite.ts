@@ -198,5 +198,27 @@ export function emisionesSuite() {
       await rpc(w.seller1, "update public.customers set rfc='PRO010101AB1' where id=$1", [p]);
       expect((await rpc("postgres", "select public.customer_is_complete($1) as ok", [p])).rows[0].ok).toBe(true);
     });
+
+    it("compras agrega otra opcion de una partida (otro precio) y la puede quitar si no la ha cotizado", async () => {
+      const cust = (await rpc(w.seller1, "insert into public.customers (nombre, rfc, direccion, contacto_correo, created_by) values ($2,'OPC010101AB1','Calle 1, Chihuahua','o@x.mx',$1) returning id", [w.ids.s1, `Opciones ${randomUUID().slice(0, 6)}`])).rows[0].id;
+      const req = (await rpc(w.seller1, "insert into public.quote_requests (id, vendedor_id, customer_id) values (gen_random_uuid(),$1,$2) returning id", [w.ids.s1, cust])).rows[0].id;
+      await rpc(w.seller1, "insert into public.quote_items (request_id, producto, descripcion, cantidad, unidad, talla, notas) values ($1,'Guante anticorte','Nivel 9 para no cortarse',24,'par','S,M,L','12 a 24 por talla')", [req]);
+      await rpc("postgres", "insert into public.item_references (item_id, tipo, url) select id, 'link', 'https://x.example' from public.quote_items where request_id=$1", [req]);
+      await rpc(w.seller1, "update public.quote_requests set estado='enviada', due_at=now() + interval '2 days' where id=$1", [req]);
+      const base = (await rpc("postgres", "select id, folio from public.quote_items where request_id=$1", [req])).rows[0];
+      expect(await failure(rpc(w.seller1, "select public.partida_otra_opcion($1)", [base.id]))).toMatch(/Solo compras/);
+      const op = (await rpc(w.buyer1, "select public.partida_otra_opcion($1) id", [base.id])).rows[0].id;
+      const r = (await rpc("postgres", "select folio, producto, cantidad::int c, talla, notas, opcion_de, estado, (select count(*)::int from public.item_references where item_id=i.id) refs from public.quote_items i where id=$1", [op])).rows[0];
+      expect(r).toMatchObject({ folio: base.folio.replace(/-01$/, "-02"), producto: "Guante anticorte", c: 24, talla: "S,M,L", opcion_de: base.id, estado: "pendiente", refs: 1 });
+      expect(r.notas).toMatch(/^Opción 2 de la partida .*12 a 24 por talla/);
+      // Una tercera opcion, aunque se pida desde la segunda, cuelga de la original.
+      const op3 = (await rpc(w.buyer1, "select public.partida_otra_opcion($1) id", [op])).rows[0].id;
+      expect((await rpc("postgres", "select opcion_de, notas from public.quote_items where id=$1", [op3])).rows[0]).toMatchObject({ opcion_de: base.id });
+      expect(await failure(rpc(w.buyer1, "select public.partida_quitar_opcion($1)", [base.id]))).toMatch(/Solo se quitan/);
+      await rpc(w.buyer1, "select public.partida_quitar_opcion($1)", [op3]);
+      expect((await rpc("postgres", "select count(*)::int n from public.quote_items where request_id=$1", [req])).rows[0].n).toBe(2);
+      // Sigue sin poderse agregar partidas por fuera.
+      expect(await failure(rpc(w.seller1, "insert into public.quote_items (request_id, producto, descripcion, cantidad, unidad) values ($1,'X','Y',1,'pieza')", [req]))).toBeTruthy();
+    });
   });
 }

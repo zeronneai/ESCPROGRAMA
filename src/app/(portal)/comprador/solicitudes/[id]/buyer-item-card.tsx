@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { continuarSinAclaracionAction, requestClarificationAction } from "@/actions/clarifications";
-import { respondNotFoundAction, respondQuoteAction } from "@/actions/responses";
+import { otraOpcionAction, quitarOpcionAction, respondNotFoundAction, respondQuoteAction } from "@/actions/responses";
 import { respondRevisionAction } from "@/actions/revisions";
 import { getSourcingBaseAction, saveSourcingAction, type SimilarQuote } from "@/actions/sourcing";
 import { FotoCompra } from "@/components/foto-compra";
@@ -173,7 +173,24 @@ export function BuyerItemCard({
           <ItemStatusBadge estado={item.estado} vencida={item.estado === "pendiente" && remaining <= 0} />
           {item.estado === "pendiente" && <SemaforoBadge remaining={remaining} />}
           {item.estado === "esperando_aclaracion" && <span className="text-xs text-purple-700">Reloj en pausa</span>}
+          {item.opcion_de && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">Otra opción</span>}
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => run(() => otraOpcionAction(item.id), "Listo: se agregó otra opción de esta partida al final de la solicitud. Cotízala con el otro precio.")}
+          className="rounded-full border border-violet-300 bg-violet-50 px-3 py-1 font-semibold text-violet-800 hover:bg-violet-100"
+          title="Si encontraste otro precio para lo mismo (otra marca, otro proveedor), agrega otra opción: sale como partida aparte con el siguiente folio y el vendedor ve las dos."
+        >
+          ＋ Otra opción (otro precio)
+        </button>
+        {item.opcion_de && item.estado === "pendiente" && item.item_quotes.length === 0 && (
+          <button type="button" disabled={pending} onClick={() => { if (confirm("¿Quitar esta opción?")) run(() => quitarOpcionAction(item.id), "Opción quitada."); }} className="text-slate-500 underline hover:text-red-700">
+            Quitar esta opción
+          </button>
+        )}
       </div>
       <ReferenceList refs={item.item_references} />
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
