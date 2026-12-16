@@ -272,7 +272,11 @@ export default async function PortalLayout({ children }: { children: React.React
   const inc = ["supervisor_almacen", "jefe_ventas", "gerente", "ceo", "coordinador_iso", "comprador"].includes(user.rol) ? [{ href: "/incidencias", label: "Bitácora de incidencias", short: "Incidencias", icon: "alert" as const, secondary: user.rol !== "supervisor_almacen" }] : [];
   // Bitacora de otro vendedor que lleva este usuario (ej. Berenice la de Jose Ortiz).
   const apoyos = user.rol === "vendedor" || user.rol === "jefe_ventas" ? await misApoyos(await createClient()) : [];
-  const nav = [...base, ...apoyos.map((a) => ({ href: `/apoyo/${a.id}`, label: `Bitácora ${a.nombre}`, short: a.nombre.split(" ")[0], icon: "target" as const, match: [`/apoyo/${a.id}`] })), ...inc, ...rh, ...(captura ? [{ href: "/captura-ventas", label: "Sumar ventas de José Ortiz", short: "Sumar", icon: "dollar" as const, secondary: true }] : [])].filter((i) => almacenOn || !RUTAS_ALMACEN_VENTAS.includes(i.href));
+  // Va justo despues de su propia bitacora.
+  const itemsApoyo = apoyos.map((a) => ({ href: `/apoyo/${a.id}`, label: `Bitácora ${a.nombre}`, short: a.nombre.split(" ")[0], icon: "target" as const, match: [`/apoyo/${a.id}`] }));
+  const iBit = base.findIndex((i) => i.href === "/vendedor/bitacora");
+  const conApoyo = iBit < 0 ? [...base, ...itemsApoyo] : [...base.slice(0, iBit + 1), ...itemsApoyo, ...base.slice(iBit + 1)];
+  const nav = [...conApoyo, ...inc, ...rh, ...(captura ? [{ href: "/captura-ventas", label: "Sumar ventas de José Ortiz", short: "Sumar", icon: "dollar" as const, secondary: true }] : [])].filter((i) => almacenOn || !RUTAS_ALMACEN_VENTAS.includes(i.href));
   return (
     <div className="min-h-screen">
       <Suspense fallback={null}>
