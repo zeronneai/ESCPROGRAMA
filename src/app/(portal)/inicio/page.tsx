@@ -33,6 +33,7 @@ const ACCESOS: Partial<Record<string, { href: string; label: string }[]>> = {
   comprador: [
     { href: "/comprador", label: "Cotizar pendientes" },
     { href: "/pagos/oc/nueva", label: "Nueva OC" },
+    { href: "/guias/nueva", label: "Pedir guía" },
     { href: "/comprador/proveedores", label: "Proveedores" },
   ],
   jefe_ventas: [
