@@ -155,6 +155,7 @@ Una prueba automatica (`tests/unit/migrations.test.ts`) verifica que las migraci
 | 138 | `0143_identificar_anteriores_a_nombre.sql` | La jefa identifica pagos a nombre de un vendedor con facturas de antes de noviembre, y se completan las que quedaron sin ligar. |
 | 139 | `0144_bitacora_de_apoyo.sql` | Un vendedor lleva la bitácora de otro (Berenice la de José Ortiz): sube sus facturas, identifica sus pagos y las entrega a finanzas. |
 | 140 | `0145_partida_otra_opcion.sql` | Compras agrega otra opción de una partida (otro precio) y la cotiza aparte. |
+| 141 | `0146_gerente_notificaciones_consumo_almacen.sql` | La gerente solo ve sus notificaciones; el consumo del supervisor de almacén ya no necesita aprobación. |
 
 Opcional: `supabase/borrar-datos-de-prueba.sql` borra solicitudes, clientes, bitácora, quejas, guías, etc. para empezar en limpio. Conserva usuarios, configuración, tabulador y proveedores. No se puede deshacer.
 

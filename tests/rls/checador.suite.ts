@@ -136,5 +136,21 @@ export function checadorSuite() {
       await q("postgres", "delete from public.documentos where puesto='Comprador' and path='puestos/x/a.pdf'");
       await q("postgres", "alter table public.documentos enable trigger documentos_no_delete");
     });
+
+    it("la gerente ve todo el portal pero solo sus propias notificaciones", async () => {
+      const ger = await persona("gerente", "Ger Notis");
+      const ven = await persona("vendedor", "Ven Notis");
+      await q("postgres", "insert into public.notifications (user_id, tipo, titulo) values ($1, 'minuta', 'Para la gerente'), ($2, 'conciliacion', 'Para el vendedor')", [ger.id, ven.id]);
+      const vistas = (await q(ger, "select titulo from public.notifications where user_id = any($1)", [[ger.id, ven.id]])).rows.map((r) => r.titulo);
+      expect(vistas).toEqual(["Para la gerente"]);
+    });
+
+    it("el consumo interno del supervisor de almacen queda aprobado sin pasar por la gerente", async () => {
+      const sup = await persona("supervisor_almacen", "Sup Consumo");
+      const alm = await persona("almacen", "Aux Consumo");
+      const a = (await q(sup, "insert into public.consumo_solicitudes (tipo, categoria, descripcion, motivo, cantidad) values ('producto','otro','Cinta canela','Empaque',10) returning estado, aprobador_rol")).rows[0];
+      expect(a).toEqual({ estado: "aprobada", aprobador_rol: null });
+      expect((await q(alm, "insert into public.consumo_solicitudes (tipo, categoria, descripcion, motivo, cantidad) values ('producto','otro','Guantes','Uso diario',2) returning estado")).rows[0].estado).toBe("por_aprobar");
+    });
   });
 }

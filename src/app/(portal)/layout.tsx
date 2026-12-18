@@ -292,7 +292,7 @@ export default async function PortalLayout({ children }: { children: React.React
       <RealtimeSync />
       {user.rol === "aux_finanzas" && <AvisoEstadosCuenta />}
       {(user.rol === "vendedor" || user.rol === "jefe_ventas") && <AvisoConciliacion destino="/vendedor/conciliaciones" />}
-      {(user.rol === "gerente" || user.rol === "ceo") && <AvisoConciliacion destino="/finanzas/conciliaciones" />}
+      {user.rol === "ceo" && <AvisoConciliacion destino="/finanzas/conciliaciones" />}
       {user.rol === "vendedor" && <AvisoMetaProspeccion />}
       {user.rol === "coordinador_iso" && <AvisoIncidenciasIso />}
       {(user.rol === "vendedor" || user.rol === "jefe_ventas") && <AvisoPagosVendedor uid={user.id} />}

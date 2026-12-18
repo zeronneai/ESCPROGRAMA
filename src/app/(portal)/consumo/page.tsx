@@ -65,7 +65,7 @@ export default async function Consumo({ searchParams }: { searchParams: Promise<
     <div className="space-y-5">
       <PageHeader
         title="Consumo interno"
-        subtitle={u.rol === "jefe_ventas" ? "Aprueba lo que piden los vendedores; lo tuyo y lo de las demás áreas lo aprueba la gerente." : esGer ? "Aprueba lo que piden almacén, finanzas, la jefa de ventas y las demás áreas (lo de vendedores lo aprueba la jefa de ventas)." : u.rol === "comprador" ? "Solicitudes ya aprobadas (por la jefa de ventas o la gerente). Márcalas pedidas o agendadas y luego recibidas o realizadas." : "Papelería, limpieza, servicios de vehículos y lo del día a día."}
+        subtitle={u.rol === "jefe_ventas" ? "Aprueba lo que piden los vendedores; lo tuyo y lo de las demás áreas lo aprueba la gerente." : esGer ? "Aprueba lo que piden finanzas, la jefa de ventas y las demás áreas (lo de vendedores lo aprueba la jefa de ventas; lo del supervisor de almacén va directo a compras)." : u.rol === "comprador" ? "Solicitudes ya aprobadas (por la jefa de ventas o la gerente) y las del supervisor de almacén, que llegan directo. Márcalas pedidas o agendadas y luego recibidas o realizadas." : "Papelería, limpieza, servicios de vehículos y lo del día a día."}
         actions={u.rol !== "comprador" && (
           <Link href="/consumo/nueva" className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700">
             <Icon name="plus" className="h-4 w-4" /> Nueva solicitud
